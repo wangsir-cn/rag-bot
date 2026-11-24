@@ -5,6 +5,7 @@ import com.example.ragbot.dto.KbDtos;
 import com.example.ragbot.dto.UploadResponse;
 import com.example.ragbot.repository.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -112,42 +113,52 @@ public class DocumentServiceV2 {
         worker.process(docId);
     }
 
-    /** 手动创建切片（TEXT 或 QA），用知识库绑定模型生成向量 */
-    public KbDtos.ChunkVO createChunk(UUID userId, UUID kbId, String chunkType,
-                                       String content, String answer) {
-        var kb = kbRepo.findByIdAndUser(kbId, userId)
+    /**
+     * 手动新增切片：必须挂到已有文档，切片类型由文档类型决定；
+     * 同步调用知识库绑定的向量模型生成 embedding，并写入 chunks 表与全文索引。
+     */
+    @Transactional
+    public KbDtos.ChunkVO createChunk(UUID userId, UUID kbId, UUID documentId,
+                                       String chunkType, String content, String answer) {
+        kbRepo.findByIdAndUser(kbId, userId)
                 .orElseThrow(() -> new IllegalStateException("知识库不存在或无权访问"));
-        if (!"TEXT".equalsIgnoreCase(chunkType) && !"QA".equalsIgnoreCase(chunkType)) {
-            throw new IllegalArgumentException("切片类型必须是 TEXT 或 QA");
+        if (documentId == null) throw new IllegalArgumentException("请选择所属文档");
+
+        var doc = docRepo.findById(documentId)
+                .orElseThrow(() -> new IllegalArgumentException("文档不存在"));
+        if (!doc.knowledgeBaseId().equals(kbId)) {
+            throw new IllegalArgumentException("文档不属于该知识库");
+        }
+        String fileKind = doc.fileKind() == null ? "" : doc.fileKind().toUpperCase(Locale.ROOT);
+        if (!"TEXT".equals(fileKind) && !"QA".equals(fileKind)) {
+            throw new IllegalStateException("文档类型异常，无法新增切片");
+        }
+        if (!fileKind.equalsIgnoreCase(chunkType)) {
+            throw new IllegalArgumentException(fileKind + " 类型文档只能新增 " + fileKind + " 切片");
+        }
+        if (doc.status() == DocumentStatus.PENDING || doc.status() == DocumentStatus.PARSING
+                || doc.status() == DocumentStatus.CHUNKING || doc.status() == DocumentStatus.EMBEDDING) {
+            throw new IllegalStateException("文档正在处理中，请处理完成后再新增切片");
         }
         if (content == null || content.isBlank()) throw new IllegalArgumentException("内容不能为空");
-        if ("QA".equalsIgnoreCase(chunkType) && (answer == null || answer.isBlank())) {
+        if ("QA".equals(fileKind) && (answer == null || answer.isBlank())) {
             throw new IllegalArgumentException("QA 切片必须填写答案");
         }
-        // 手动切片归属一个特殊文档（用户维度、每个 kb 一条）
-        UUID manualDocId = ensureManualDocument(kbId, userId, chunkType);
-        int idx = chunkRepo.nextIndex(manualDocId);
-        String embedText = "QA".equalsIgnoreCase(chunkType) ? content + " " + answer : content;
+
+        int idx = chunkRepo.nextIndex(documentId);
+        String embedText = "QA".equals(fileKind) ? content + " " + answer : content;
         float[] vector = embeddingService.embedForKb(embedText, kbId);
         Map<String, Object> meta = new HashMap<>();
         meta.put("manual", true);
         meta.put("chunkIndex", idx);
-        UUID chunkId = chunkRepo.insertOne(new ChunkRepositoryV2.EmbeddedChunkV2(
-                manualDocId, kbId, idx, chunkType.toUpperCase(), content, answer, meta, vector));
-        docRepo.updateChunkCount(manualDocId, chunkRepo.countByDocument(manualDocId));
-        return toChunkVO(chunkRepo.findById(chunkId).orElseThrow());
-    }
+        meta.put("docName", doc.originalFilename());
+        meta.put("docType", fileKind);
+        meta.put("documentId", documentId.toString());
 
-    private UUID ensureManualDocument(UUID kbId, UUID userId, String kind) {
-        // 查询是否已有手动文档
-        var existing = docRepo.findByKb(kbId).stream()
-                .filter(d -> ("手工录入-" + kind).equals(d.originalFilename()))
-                .findFirst();
-        if (existing.isPresent()) return existing.get().id();
-        Map<String, Object> meta = new HashMap<>();
-        meta.put("manual", true);
-        return docRepo.insert(kbId, userId, "manual-" + kind, "手工录入-" + kind,
-                "", 0, "text/plain", kind, com.example.ragbot.util.JsonbUtils.toJson(meta));
+        UUID chunkId = chunkRepo.insertOne(new ChunkRepositoryV2.EmbeddedChunkV2(
+                documentId, kbId, idx, fileKind, content, answer, meta, vector));
+        docRepo.updateChunkCount(documentId, chunkRepo.countByDocument(documentId));
+        return toChunkVO(chunkRepo.findById(chunkId).orElseThrow());
     }
 
     public List<KbDtos.ChunkVO> listChunks(UUID userId, UUID kbId, UUID documentId) {

@@ -100,7 +100,7 @@ function gotoChunk(hit) {
         <div class="debug-stats">
           <el-tag>向量召回 {{ result.vectorCount }}</el-tag>
           <el-tag type="success">BM25 召回 {{ result.bm25Count }}</el-tag>
-          <el-tag type="warning">融合 {{ result.fusion }}</el-tag>
+          <el-tag type="warning">策略 {{ result.fusion }}</el-tag>
           <el-tag type="info">总耗时 {{ result.totalMs }}ms</el-tag>
         </div>
 
@@ -127,7 +127,12 @@ function gotoChunk(hit) {
             </template>
           </el-table-column>
           <el-table-column label="排名来源" width="140">
-            <template #default="{ row }">向量#{{ row.vectorRank }} / 全文#{{ row.bm25Rank }}</template>
+            <template #default="{ row }">
+              <span v-if="row.vectorRank >= 0 && row.bm25Rank >= 0">向量#{{ row.vectorRank }} / 全文#{{ row.bm25Rank }}</span>
+              <span v-else-if="row.vectorRank >= 0">向量#{{ row.vectorRank }}</span>
+              <span v-else-if="row.bm25Rank >= 0">全文#{{ row.bm25Rank }}</span>
+              <span v-else style="color:#c0c4cc">—</span>
+            </template>
           </el-table-column>
           <el-table-column label="片段内容" min-width="340">
             <template #default="{ row }">

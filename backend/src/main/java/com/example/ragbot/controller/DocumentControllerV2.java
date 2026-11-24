@@ -65,10 +65,11 @@ public class DocumentControllerV2 {
 
     @PostMapping("/chunks")
     public KbDtos.ChunkVO createChunk(@PathVariable UUID kbId,
+                                       @RequestParam UUID documentId,
                                        @RequestParam String chunkType,
                                        @RequestParam String content,
                                        @RequestParam(required = false) String answer) {
-        return service.createChunk(currentUser.id(), kbId, chunkType, content, answer);
+        return service.createChunk(currentUser.id(), kbId, documentId, chunkType, content, answer);
     }
 
     @PutMapping("/chunks/{chunkId}")

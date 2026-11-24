@@ -1,12 +1,13 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { apiListKb, apiCreateKb, apiUpdateKb, apiDeleteKb, apiListModels, apiListDocs,
          apiDeleteDoc, apiReprocessDoc, uploadDocument, downloadQaTemplate } from '../api/rag'
 import ChunkPanel from '../components/ChunkPanel.vue'
 
 const route = useRoute()
+const router = useRouter()
 const kbs = ref([])
 const embModels = ref([])
 const loading = ref(false)
@@ -41,16 +42,26 @@ async function loadKb() {
   const qKb = route.query.kbId
   if (qKb) {
     const target = kbs.value.find(k => k.id === qKb)
-    if (target) { selectedKb.value = target; jumpChunkId.value = route.query.chunkId || null; activeTab.value = 'chunks' }
+    // documentId / chunkId 统一交给 selectedKb 的 watcher 处理，避免赋值后被清空
+    if (target) { selectedKb.value = target; activeTab.value = 'chunks' }
   }
 }
 onMounted(loadKb)
 
 watch(selectedKb, (kb) => {
   stopPolling()
-  // 切换知识库时清空旧的文档筛选与跳转高亮，避免用旧 documentId 查新库的切片
-  selectedDocFilter.value = null
-  jumpChunkId.value = null
+  // 聊天卡片跳转过来：按 documentId 只看该文档的切片，并定位到目标切片
+  const fromJump = !!(kb && kb.id === route.query.kbId && route.query.chunkId)
+  if (fromJump) {
+    selectedDocFilter.value = route.query.documentId || null
+    jumpChunkId.value = route.query.chunkId
+    activeTab.value = 'chunks'
+    // URL 参数只用一次，消费后清掉，避免手动切库时又套用旧的跳转筛选
+    nextTick(() => router.replace({ path: route.path, query: {} }))
+  } else {
+    selectedDocFilter.value = null
+    jumpChunkId.value = null
+  }
   if (kb) loadDocs().then(() => { if (hasProcessing()) startPolling() })
 })
 
@@ -169,6 +180,10 @@ const selectedDocFilter = ref(null)
 function viewDocChunks(doc) {
   selectedDocFilter.value = doc.id; activeTab.value = 'chunks'; jumpChunkId.value = null
 }
+function clearDocFilter() {
+  selectedDocFilter.value = null
+  jumpChunkId.value = null
+}
 </script>
 
 <template>
@@ -237,7 +252,14 @@ function viewDocChunks(doc) {
             <el-empty v-if="!docs.length" description="暂无文档，先上传一个文件吧" />
           </el-tab-pane>
           <el-tab-pane label="切片管理" name="chunks">
-            <ChunkPanel :key="selectedKb.id" :kb-id="selectedKb.id" :document-id="selectedDocFilter" :jump-chunk-id="jumpChunkId" />
+            <div v-if="selectedDocFilter" class="doc-filter-bar">
+              <el-tag type="info" size="small" effect="plain">
+                仅显示文档：{{ docs.find(d => d.id === selectedDocFilter)?.originalFilename || '当前文档' }}
+              </el-tag>
+              <el-button link size="small" @click="clearDocFilter">查看全部切片</el-button>
+            </div>
+            <ChunkPanel :key="selectedKb.id" :kb-id="selectedKb.id" :document-id="selectedDocFilter"
+                        :jump-chunk-id="jumpChunkId" :docs="docs" />
           </el-tab-pane>
         </el-tabs>
       </template>
@@ -299,4 +321,5 @@ function viewDocChunks(doc) {
 .kb-item-name { font-weight: 600; font-size: 14px; }
 .kb-item-meta { color: #909399; font-size: 12px; margin-top: 4px; }
 .kb-item-actions { margin-top: 4px; }
+.doc-filter-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 </style>

@@ -1,19 +1,30 @@
 <script setup>
-import { ref, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { apiListChunks, apiCreateChunk, apiUpdateChunk, apiDeleteChunk } from '../api/rag'
 
 const props = defineProps({
   kbId: { type: String, required: true },
   documentId: { type: String, default: null },
-  jumpChunkId: { type: String, default: null }
+  jumpChunkId: { type: String, default: null },
+  // 可选目标文档：只有处理完成或失败的文档才能挂新切片
+  docs: { type: Array, default: () => [] }
 })
 
 const chunks = ref([])
 const loading = ref(false)
+const saving = ref(false)
 const createDialog = ref(false)
 const form = ref(emptyForm())
-function emptyForm() { return { chunkType: 'TEXT', content: '', answer: '' } }
+function emptyForm() { return { documentId: null, content: '', answer: '' } }
+
+const availableDocs = computed(() =>
+  props.docs.filter(d => d.status === 'READY' || d.status === 'FAILED')
+)
+const selectedDoc = computed(() => availableDocs.value.find(d => d.id === form.value.documentId) || null)
+// 切片类型由文档类型决定，不再让用户手动选择
+const formChunkType = computed(() => selectedDoc.value?.fileKind?.toUpperCase() || '')
+const isQaForm = computed(() => formChunkType.value === 'QA')
 
 async function load() {
   loading.value = true
@@ -30,20 +41,29 @@ async function load() {
 onMounted(load)
 watch(() => [props.kbId, props.documentId, props.jumpChunkId], load)
 
-function openCreate(type = 'TEXT') {
-  form.value = { ...emptyForm(), chunkType: type }
+function openCreate() {
+  form.value = { ...emptyForm(), documentId: props.documentId || null }
   createDialog.value = true
 }
 
 async function save() {
+  const doc = selectedDoc.value
+  if (!doc) { ElMessage.warning('请选择所属文档'); return }
   if (!form.value.content.trim()) { ElMessage.warning('内容不能为空'); return }
-  if (form.value.chunkType === 'QA' && !form.value.answer.trim()) { ElMessage.warning('QA 切片必须填写答案'); return }
+  if (doc.fileKind === 'QA' && !form.value.answer.trim()) { ElMessage.warning('QA 切片必须填写答案'); return }
+  saving.value = true
   try {
-    await apiCreateChunk(props.kbId, { ...form.value })
-    ElMessage.success('切片已创建')
+    await apiCreateChunk(props.kbId, {
+      documentId: doc.id,
+      chunkType: doc.fileKind,
+      content: form.value.content.trim(),
+      answer: doc.fileKind === 'QA' ? form.value.answer.trim() : undefined
+    })
+    ElMessage.success('已创建切片并完成向量化入库')
     createDialog.value = false
     load()
   } catch (e) { /* handled */ }
+  finally { saving.value = false }
 }
 
 async function editChunk(row) {
@@ -71,10 +91,9 @@ async function remove(row) {
 
 <template>
   <div>
-    <div style="display:flex;gap:12px;margin-bottom:12px">
-      <el-button type="primary" size="small" @click="openCreate('TEXT')">新增文本切片</el-button>
-      <el-button type="success" size="small" @click="openCreate('QA')">新增 QA 切片</el-button>
-      <el-tag type="info" size="small" effect="plain">同一类型切片归同一文档，TEXT 与 QA 互斥</el-tag>
+    <div style="display:flex;gap:12px;margin-bottom:12px;align-items:center;flex-wrap:wrap">
+      <el-button type="primary" size="small" @click="openCreate()">新增切片</el-button>
+      <el-tag type="info" size="small" effect="plain">切片挂到已有文档，按文档类型生成 TEXT / QA 切片，并自动完成向量化入库</el-tag>
     </div>
     <div v-loading="loading" class="chunk-list">
       <div v-for="c in chunks" :key="c.id" :id="'chunk-' + c.id" class="chunk-item">
@@ -97,24 +116,32 @@ async function remove(row) {
       <el-empty v-if="!chunks.length" description="暂无切片" :image-size="60" />
     </div>
 
-    <el-dialog v-model="createDialog" :title="form.chunkType === 'QA' ? '新增 QA 切片' : '新增文本切片'" width="560px">
-      <el-form :model="form" label-width="70px">
-        <el-form-item label="类型">
-          <el-radio-group v-model="form.chunkType">
-            <el-radio value="TEXT">文本切片</el-radio>
-            <el-radio value="QA">QA 切片</el-radio>
-          </el-radio-group>
+    <el-dialog v-model="createDialog" title="新增切片" width="560px">
+      <el-form :model="form" label-width="90px">
+        <el-form-item label="所属文档">
+          <el-select v-model="form.documentId" placeholder="选择已有文档" filterable
+                     :disabled="!!props.documentId && !!selectedDoc" style="width:100%">
+            <el-option v-for="d in availableDocs" :key="d.id"
+                       :label="`${d.originalFilename}（${d.fileKind === 'QA' ? 'QA' : '文本'} · ${d.chunkCount} 切片）`"
+                       :value="d.id" />
+          </el-select>
         </el-form-item>
-        <el-form-item :label="form.chunkType === 'QA' ? '问题' : '内容'">
-          <el-input v-model="form.content" type="textarea" :rows="4" />
+        <el-form-item label="切片类型">
+          <el-tag v-if="formChunkType" :type="formChunkType === 'QA' ? 'success' : 'primary'" size="small" effect="plain">
+            {{ formChunkType === 'QA' ? 'QA 切片' : '文本切片' }}（由文档类型决定）
+          </el-tag>
+          <span v-else class="form-hint">请先选择所属文档</span>
         </el-form-item>
-        <el-form-item v-if="form.chunkType === 'QA'" label="答案">
+        <el-form-item :label="isQaForm ? '问题' : '内容'">
+          <el-input v-model="form.content" type="textarea" :rows="4" :disabled="!selectedDoc" />
+        </el-form-item>
+        <el-form-item v-if="isQaForm" label="答案">
           <el-input v-model="form.answer" type="textarea" :rows="4" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="createDialog = false">取消</el-button>
-        <el-button type="primary" @click="save">保存</el-button>
+        <el-button type="primary" :loading="saving" @click="save">保存并向量化入库</el-button>
       </template>
     </el-dialog>
   </div>
@@ -129,6 +156,7 @@ async function remove(row) {
 .chunk-text, .chunk-q, .chunk-a { font-size: 13px; line-height: 1.7; white-space: pre-wrap; }
 .chunk-q { color: #303133; }
 .chunk-a { color: #606266; }
+.form-hint { font-size: 12px; color: #909399; }
 .chunk-highlight { animation: hl 2s ease; }
 @keyframes hl { 0%,60% { background: #fef0f0; border-color: #f56c6c; } 100% { background: transparent; } }
 </style>

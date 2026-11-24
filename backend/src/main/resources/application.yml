@@ -125,6 +125,8 @@ rag:
     overlap: ${RAG_CHUNK_OVERLAP:120}
     min-size: ${RAG_CHUNK_MIN_SIZE:120}
   retrieval:
+    # hybrid = 向量 + BM25 融合；vector(semantic) = 仅语义；bm25(fulltext) = 仅全文
+    mode: ${RAG_RETRIEVAL_MODE:hybrid}
     top-k: ${RAG_TOP_K:8}
     candidate-k: ${RAG_CANDIDATE_K:30}
     similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.25}

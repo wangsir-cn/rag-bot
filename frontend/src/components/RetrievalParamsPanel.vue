@@ -33,6 +33,15 @@ function reset() {
 
     <div class="rp-grid" :class="{ disabled: !enabled }">
       <div class="rp-item">
+        <label>检索方式</label>
+        <el-select :model-value="params.mode" size="small" :disabled="!enabled"
+                   @update:model-value="v => { params.mode = v; touch() }">
+          <el-option label="混合检索（向量 + 全文）" value="hybrid" />
+          <el-option label="语义检索（仅向量）" value="vector" />
+          <el-option label="全文检索（仅 BM25）" value="bm25" />
+        </el-select>
+      </div>
+      <div class="rp-item">
         <label>最终返回条数 (topK)</label>
         <el-input-number :model-value="params.topK" :min="1" :max="50" size="small"
                          :disabled="!enabled" @update:model-value="v => { params.topK = v; touch() }" />
@@ -45,11 +54,11 @@ function reset() {
       <div class="rp-item">
         <label>相似度阈值</label>
         <el-input-number :model-value="params.similarityThreshold" :min="0" :max="1" :step="0.05" :precision="2" size="small"
-                         :disabled="!enabled" @update:model-value="v => { params.similarityThreshold = v; touch() }" />
+                         :disabled="!enabled || params.mode === 'bm25'" @update:model-value="v => { params.similarityThreshold = v; touch() }" />
       </div>
       <div class="rp-item">
         <label>融合策略</label>
-        <el-select :model-value="params.fusion" size="small" :disabled="!enabled"
+        <el-select :model-value="params.fusion" size="small" :disabled="!enabled || params.mode !== 'hybrid'"
                    @update:model-value="v => { params.fusion = v; touch() }">
           <el-option label="RRF（倒数排名融合）" value="RRF" />
           <el-option label="WEIGHTED（加权分数融合）" value="WEIGHTED" />
@@ -58,17 +67,17 @@ function reset() {
       <div class="rp-item">
         <label>RRF 平滑常数 (k)</label>
         <el-input-number :model-value="params.rrfK" :min="1" :max="200" size="small"
-                         :disabled="!enabled" @update:model-value="v => { params.rrfK = v; touch() }" />
+                         :disabled="!enabled || params.mode !== 'hybrid'" @update:model-value="v => { params.rrfK = v; touch() }" />
       </div>
       <div class="rp-item">
         <label>向量权重</label>
         <el-input-number :model-value="params.vectorWeight" :min="0" :max="1" :step="0.05" :precision="2" size="small"
-                         :disabled="!enabled" @update:model-value="v => { params.vectorWeight = v; touch() }" />
+                         :disabled="!enabled || params.mode !== 'hybrid'" @update:model-value="v => { params.vectorWeight = v; touch() }" />
       </div>
       <div class="rp-item">
         <label>BM25 权重</label>
         <el-input-number :model-value="params.bm25Weight" :min="0" :max="1" :step="0.05" :precision="2" size="small"
-                         :disabled="!enabled" @update:model-value="v => { params.bm25Weight = v; touch() }" />
+                         :disabled="!enabled || params.mode !== 'hybrid'" @update:model-value="v => { params.bm25Weight = v; touch() }" />
       </div>
       <div class="rp-item">
         <label>启用 Rerank</label>
@@ -76,7 +85,11 @@ function reset() {
                    @update:model-value="v => { params.rerankEnabled = v; touch() }" />
       </div>
     </div>
-    <div class="rp-hint">权重仅在 WEIGHTED 策略下生效；RRF k 仅在 RRF 策略下生效。</div>
+    <div class="rp-hint">
+      {{ params.mode === 'hybrid'
+        ? '混合检索下：权重仅在 WEIGHTED 策略生效，RRF k 仅在 RRF 策略生效。'
+        : '当前为单路检索，融合策略 / 权重 / RRF k 不生效；相似度阈值仅对向量路生效。' }}
+    </div>
   </div>
 </template>
 

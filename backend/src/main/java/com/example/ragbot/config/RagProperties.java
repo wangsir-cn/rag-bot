@@ -61,6 +61,7 @@ public class RagProperties {
     }
 
     public static class Retrieval {
+        private String mode = "hybrid"; // hybrid / vector / bm25
         private int topK = 8;
         private int candidateK = 30;
         private double similarityThreshold = 0.25;
@@ -84,6 +85,8 @@ public class RagProperties {
         public void setVectorWeight(double vectorWeight) { this.vectorWeight = vectorWeight; }
         public double getBm25Weight() { return bm25Weight; }
         public void setBm25Weight(double bm25Weight) { this.bm25Weight = bm25Weight; }
+        public String getMode() { return mode; }
+        public void setMode(String mode) { this.mode = mode; }
         public Rerank getRerank() { return rerank; }
     }
 

@@ -13,7 +13,7 @@ import org.springframework.stereotype.Service;
 import java.util.*;
 import java.util.stream.Collectors;
 
-/** 阶段 4 v2：限定知识库的向量 + BM25 混合检索 + RRF/加权融合 */
+/** 阶段 4 v2：限定知识库的检索，支持混合 / 仅向量 / 仅 BM25 三种方式 */
 @Service
 public class RetrievalServiceV2 {
 
@@ -42,7 +42,7 @@ public class RetrievalServiceV2 {
     ) {}
 
     /** 合并全局默认与请求覆盖后的有效参数 */
-    private record EffectiveParams(int topK, int candidateK, double similarityThreshold,
+    private record EffectiveParams(String mode, int topK, int candidateK, double similarityThreshold,
                                    String fusion, int rrfK, double vectorWeight,
                                    double bm25Weight, boolean rerankEnabled) {}
 
@@ -56,28 +56,44 @@ public class RetrievalServiceV2 {
         long started = System.nanoTime();
         EffectiveParams p = resolve(options);
 
-        float[] queryVector = embeddingService.embedForKb(query, kbId);
+        // 单路模式下跳过另一路：不额外调用 embedding / 全文检索，统计也只反映实际执行的路
+        List<ScoredChunk> vectorHits = List.of();
+        long vectorMs = 0;
+        if (!"bm25".equals(p.mode())) {
+            long vStart = System.nanoTime();
+            float[] queryVector = embeddingService.embedForKb(query, kbId);
+            vectorHits = chunkRepository.searchByVector(
+                    kbId, queryVector, p.similarityThreshold(), p.candidateK());
+            vectorMs = (System.nanoTime() - vStart) / 1_000_000;
+        }
 
-        long vStart = System.nanoTime();
-        List<ScoredChunk> vectorHits = chunkRepository.searchByVector(
-                kbId, queryVector, p.similarityThreshold(), p.candidateK());
-        long vectorMs = (System.nanoTime() - vStart) / 1_000_000;
+        List<ScoredChunk> bm25Hits = List.of();
+        long bm25Ms = 0;
+        if (!"vector".equals(p.mode())) {
+            long bStart = System.nanoTime();
+            String tsQuery = FullTextUtils.buildTsQuery(query);
+            bm25Hits = tsQuery.isBlank()
+                    ? List.of()
+                    : chunkRepository.searchByFullText(kbId, tsQuery, p.candidateK());
+            bm25Ms = (System.nanoTime() - bStart) / 1_000_000;
+        }
 
-        long bStart = System.nanoTime();
-        String tsQuery = FullTextUtils.buildTsQuery(query);
-        List<ScoredChunk> bm25Hits = tsQuery.isBlank()
-                ? List.of()
-                : chunkRepository.searchByFullText(kbId, tsQuery, p.candidateK());
-        long bm25Ms = (System.nanoTime() - bStart) / 1_000_000;
-
-        List<RetrievedChunk> fused = "WEIGHTED".equalsIgnoreCase(p.fusion())
-                ? weightedFusion(vectorHits, bm25Hits, p)
-                : rrfFusion(vectorHits, bm25Hits, p);
+        List<RetrievedChunk> fused;
+        if ("vector".equals(p.mode())) {
+            fused = singleHits(vectorHits, true);
+        } else if ("bm25".equals(p.mode())) {
+            fused = singleHits(bm25Hits, false);
+        } else {
+            fused = "WEIGHTED".equalsIgnoreCase(p.fusion())
+                    ? weightedFusion(vectorHits, bm25Hits, p)
+                    : rrfFusion(vectorHits, bm25Hits, p);
+        }
         fused = rerankService.rerank(query, fused, p.rerankEnabled());
         List<RetrievedChunk> finalChunks = fused.stream().limit(p.topK()).collect(Collectors.toList());
 
         long totalMs = (System.nanoTime() - started) / 1_000_000;
         Map<String, Object> applied = new LinkedHashMap<>();
+        applied.put("mode", p.mode());
         applied.put("topK", p.topK());
         applied.put("candidateK", p.candidateK());
         applied.put("similarityThreshold", p.similarityThreshold());
@@ -86,18 +102,26 @@ public class RetrievalServiceV2 {
         applied.put("vectorWeight", p.vectorWeight());
         applied.put("bm25Weight", p.bm25Weight());
         applied.put("rerankEnabled", p.rerankEnabled());
+        // 调试页顶部的策略标签：单路模式不再显示无意义的融合算法名
+        String fusionLabel = "hybrid".equals(p.mode())
+                ? p.fusion()
+                : p.mode().toUpperCase(Locale.ROOT);
         return new RetrievalOutcome(finalChunks, vectorHits.size(), bm25Hits.size(),
-                vectorMs, bm25Ms, totalMs, p.fusion(), kbId, applied);
+                vectorMs, bm25Ms, totalMs, fusionLabel, kbId, applied);
     }
 
     private EffectiveParams resolve(RetrievalOptions o) {
         RagProperties.Retrieval cfg = properties.getRetrieval();
+        String cfgMode = canonicalMode(cfg.getMode());
+        if (cfgMode == null) cfgMode = "hybrid";
         if (o == null) {
-            return new EffectiveParams(cfg.getTopK(), cfg.getCandidateK(), cfg.getSimilarityThreshold(),
+            return new EffectiveParams(cfgMode, cfg.getTopK(), cfg.getCandidateK(), cfg.getSimilarityThreshold(),
                     cfg.getFusion(), cfg.getRrfK(), cfg.getVectorWeight(), cfg.getBm25Weight(),
                     cfg.getRerank().isEnabled());
         }
+        String requested = canonicalMode(o.mode());
         return new EffectiveParams(
+                requested != null ? requested : cfgMode,
                 positive(o.topK(), cfg.getTopK()),
                 positive(o.candidateK(), cfg.getCandidateK()),
                 o.similarityThreshold() != null ? o.similarityThreshold() : cfg.getSimilarityThreshold(),
@@ -110,6 +134,28 @@ public class RetrievalServiceV2 {
 
     private static int positive(Integer v, int fallback) {
         return v != null && v > 0 ? v : fallback;
+    }
+
+    /** 归一化检索方式别名；未知值返回 null，回落到全局配置（默认 hybrid）。 */
+    private static String canonicalMode(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "vector", "semantic" -> "vector";
+            case "bm25", "fulltext", "full-text", "full_text" -> "bm25";
+            case "hybrid", "mix", "mixed" -> "hybrid";
+            default -> null;
+        };
+    }
+
+    /** 单路检索结果：分数用本路原始分，未参与的那一路 rank 记为 -1。 */
+    private List<RetrievedChunk> singleHits(List<ScoredChunk> hits, boolean fromVector) {
+        List<RetrievedChunk> out = new ArrayList<>(hits.size());
+        for (int i = 0; i < hits.size(); i++) {
+            ScoredChunk hit = hits.get(i);
+            out.add(new RetrievedChunk(hit.chunk(), hit.score(),
+                    fromVector ? i + 1 : -1, fromVector ? -1 : i + 1));
+        }
+        return out;
     }
 
     private List<RetrievedChunk> rrfFusion(List<ScoredChunk> v, List<ScoredChunk> b, EffectiveParams p) {

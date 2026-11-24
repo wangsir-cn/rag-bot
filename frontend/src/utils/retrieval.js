@@ -1,5 +1,6 @@
 // 检索参数默认值（与后端 application.yml 的 rag.retrieval 保持一致）
 export const RETRIEVAL_DEFAULTS = {
+  mode: 'hybrid',
   topK: 8,
   candidateK: 30,
   similarityThreshold: 0.25,

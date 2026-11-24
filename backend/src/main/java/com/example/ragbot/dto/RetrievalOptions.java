@@ -5,7 +5,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 /**
  * 检索调试用的可选参数覆盖。
  * 所有字段均可为 null：null 表示沿用 application.yml 中的全局默认配置。
- * 仅用于 /api/chat/retrieve 调试接口，不影响问答 /stream 链路。
+ * 由 /api/chat/retrieve 与 /api/chat/stream 共同透传，覆盖全局检索配置。
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record RetrievalOptions(
@@ -16,9 +16,10 @@ public record RetrievalOptions(
         Integer rrfK,                // RRF 平滑常数 k
         Double vectorWeight,         // 加权融合时向量权重
         Double bm25Weight,           // 加权融合时 BM25 权重
-        Boolean rerankEnabled        // 本次是否启用 rerank
+        Boolean rerankEnabled,       // 本次是否启用 rerank
+        String mode                  // 检索方式：hybrid / vector(semantic) / bm25(fulltext)
 ) {
     public static RetrievalOptions defaults() {
-        return new RetrievalOptions(null, null, null, null, null, null, null, null);
+        return new RetrievalOptions(null, null, null, null, null, null, null, null, null);
     }
 }

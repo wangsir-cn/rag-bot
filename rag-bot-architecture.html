@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RAG Bot 架构与数据流</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    /* ========== 基础 ========== */
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+      background: #020617;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 2rem;
+    }
+
+    .container { max-width: 1400px; margin: 0 auto; }
+
+    /* ========== 页头 ========== */
+    .header { margin-bottom: 1.5rem; }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .pulse-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #34d399;
+      animation: pulse 2s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    h1 { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+
+    .subtitle {
+      margin: 0.5rem 0 0 1.6rem;
+      color: #94a3b8;
+      font-size: 0.8rem;
+      line-height: 1.6;
+    }
+
+    /* ========== 图表面板 ========== */
+    .diagram-panel {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 12px;
+      padding: 1rem;
+      overflow-x: auto;
+    }
+
+    svg { display: block; width: 100%; min-width: 1000px; }
+
+    /* SVG 文本与图形 */
+    .band-label { fill: #64748b; font-size: 9px; letter-spacing: 0.08em; }
+    .box-title  { fill: #f1f5f9; font-size: 11px; font-weight: 600; }
+    .box-sub    { fill: #94a3b8; font-size: 9px; }
+    .box-step   { fill: #6ee7b7; font-size: 9px; }
+    .flow-label { fill: #94a3b8; font-size: 9px; }
+    .note       { fill: #475569; font-size: 9px; }
+    .box        { stroke-width: 1.5; }
+    .client     { fill: rgba(8, 51, 68, 0.45);  stroke: #22d3ee; }
+    .controller { fill: rgba(6, 78, 59, 0.40);  stroke: #34d399; }
+    .service    { fill: rgba(6, 78, 59, 0.28);  stroke: #34d399; }
+    .database   { fill: rgba(76, 29, 149, 0.35); stroke: #a78bfa; }
+    .storage    { fill: rgba(120, 53, 15, 0.30); stroke: #fbbf24; }
+    .external   { fill: rgba(30, 41, 59, 0.65);  stroke: #94a3b8; }
+
+    /* ========== 说明卡片 ========== */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 1rem;
+      margin-top: 1.5rem;
+    }
+
+    .card {
+      background: #0b1220;
+      border: 1px solid #1e293b;
+      border-radius: 10px;
+      padding: 1.1rem 1.25rem;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .card-dot { width: 8px; height: 8px; border-radius: 50%; }
+    .card-dot.emerald { background: #34d399; }
+    .card-dot.violet  { background: #a78bfa; }
+    .card-dot.amber   { background: #fbbf24; }
+    .card h3 { font-size: 0.85rem; font-weight: 600; }
+
+    .card ul { list-style: none; color: #94a3b8; font-size: 0.75rem; line-height: 1.8; }
+    .card li::before { content: '· '; color: #475569; }
+
+    .footer {
+      text-align: center;
+      margin-top: 1.5rem;
+      color: #475569;
+      font-size: 0.7rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="header-row">
+        <span class="pulse-dot"></span>
+        <h1>RAG Bot — 架构与数据流</h1>
+      </div>
+      <p class="subtitle">Spring Boot 3.5 + Spring AI 1.1.8 · PostgreSQL · OpenAI-compatible LLM / Embedding · MinIO · Apache Tika 2.9</p>
+    </header>
+
+    <main class="diagram-panel">
+      <svg viewBox="0 0 1200 780" role="img" aria-label="RAG Bot 分层架构与数据流图">
+        <defs>
+          <marker id="arrow-cyan" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#22d3ee" />
+          </marker>
+          <marker id="arrow-green" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#34d399" />
+          </marker>
+          <marker id="arrow-violet" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#a78bfa" />
+          </marker>
+          <marker id="arrow-amber" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#fbbf24" />
+          </marker>
+          <marker id="arrow-slate" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
+            <polygon points="0 0, 10 3.5, 0 7" fill="#94a3b8" />
+          </marker>
+          <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="#16233a" stroke-width="0.5" />
+          </pattern>
+        </defs>
+
+        <rect width="1200" height="780" fill="url(#grid)" />
+
+        <!-- 01 客户端 -->
+        <text class="band-label" x="32" y="68">01 · 客户端</text>
+        <rect class="box client" x="180" y="42" width="260" height="52" rx="8" />
+        <text class="box-title" x="310" y="66" text-anchor="middle">浏览器 / App</text>
+        <text class="box-sub" x="310" y="82" text-anchor="middle">SSE 流式 · REST · JWT</text>
+
+        <!-- 02 接口层 -->
+        <text class="band-label" x="32" y="168">02 · 接口层</text>
+        <rect class="box controller" x="180" y="138" width="170" height="60" rx="7" />
+        <text class="box-title" x="265" y="162" text-anchor="middle">ChatControllerV2</text>
+        <text class="box-sub" x="265" y="180" text-anchor="middle">/chat/stream · /retrieve</text>
+
+        <rect class="box controller" x="370" y="138" width="170" height="60" rx="7" />
+        <text class="box-title" x="455" y="162" text-anchor="middle">KbController</text>
+        <text class="box-sub" x="455" y="180" text-anchor="middle">/kb CRUD</text>
+
+        <rect class="box controller" x="560" y="138" width="170" height="60" rx="7" />
+        <text class="box-title" x="645" y="162" text-anchor="middle">DocControllerV2</text>
+        <text class="box-sub" x="645" y="180" text-anchor="middle">/documents 上传 / 删除</text>
+
+        <rect class="box controller" x="750" y="138" width="170" height="60" rx="7" />
+        <text class="box-title" x="835" y="162" text-anchor="middle">ModelController</text>
+        <text class="box-sub" x="835" y="180" text-anchor="middle">/models 切换</text>
+
+        <rect class="box controller" x="940" y="138" width="170" height="60" rx="7" />
+        <text class="box-title" x="1025" y="162" text-anchor="middle">AuthController</text>
+        <text class="box-sub" x="1025" y="180" text-anchor="middle">/auth 登录注册</text>
+
+        <!-- 03 业务层 -->
+        <text class="band-label" x="32" y="300">03 · 业务层</text>
+        <rect class="box service" x="180" y="240" width="170" height="120" rx="7" />
+        <text class="box-title" x="265" y="260" text-anchor="middle">ChatSessionService</text>
+        <text class="box-step" x="265" y="282" text-anchor="middle">会话解析 / 自动命名</text>
+        <text class="box-step" x="265" y="306" text-anchor="middle">多轮历史 ≤ 20 条</text>
+        <text class="box-step" x="265" y="330" text-anchor="middle">消息持久化 (Q+A+引用)</text>
+
+        <rect class="box service" x="370" y="240" width="170" height="120" rx="7" />
+        <text class="box-title" x="455" y="260" text-anchor="middle">KbService</text>
+        <text class="box-step" x="455" y="282" text-anchor="middle">知识库 CRUD</text>
+        <text class="box-step" x="455" y="306" text-anchor="middle">用户权限隔离</text>
+
+        <rect class="box service" x="560" y="240" width="170" height="120" rx="7" />
+        <text class="box-title" x="645" y="260" text-anchor="middle">DocumentServiceV2</text>
+        <text class="box-step" x="645" y="282" text-anchor="middle">上传 / 删除</text>
+        <text class="box-step" x="645" y="306" text-anchor="middle">QA CSV 解析</text>
+        <text class="box-step" x="645" y="330" text-anchor="middle">异步处理队列</text>
+
+        <rect class="box service" x="750" y="240" width="170" height="120" rx="7" />
+        <text class="box-title" x="835" y="260" text-anchor="middle">RetrievalServiceV2</text>
+        <text class="box-step" x="835" y="280" text-anchor="middle">Embedding 向量化</text>
+        <text class="box-step" x="835" y="298" text-anchor="middle">BM25 关键词检索</text>
+        <text class="box-step" x="835" y="316" text-anchor="middle">RRF / 加权融合</text>
+        <text class="box-step" x="835" y="334" text-anchor="middle">可选 BGE-Rerank</text>
+
+        <rect class="box service" x="940" y="240" width="170" height="120" rx="7" />
+        <text class="box-title" x="1025" y="260" text-anchor="middle">RagServiceV2</text>
+        <text class="box-step" x="1025" y="280" text-anchor="middle">Prompt 构建</text>
+        <text class="box-step" x="1025" y="298" text-anchor="middle">流式 LLM 调用</text>
+        <text class="box-step" x="1025" y="316" text-anchor="middle">思考 / 正文分离</text>
+        <text class="box-step" x="1025" y="334" text-anchor="middle">空回答校验 · SSE</text>
+
+        <!-- 04 基础设施 -->
+        <text class="band-label" x="32" y="465">04 · 基础设施</text>
+        <rect class="box database" x="180" y="410" width="170" height="110" rx="7" />
+        <text class="box-title" x="265" y="434" text-anchor="middle">PostgreSQL</text>
+        <text class="box-sub" x="265" y="458" text-anchor="middle">users / sessions</text>
+        <text class="box-sub" x="265" y="478" text-anchor="middle">messages</text>
+
+        <rect class="box database" x="370" y="410" width="170" height="110" rx="7" />
+        <text class="box-title" x="455" y="434" text-anchor="middle">PostgreSQL</text>
+        <text class="box-sub" x="455" y="458" text-anchor="middle">kb / documents</text>
+        <text class="box-sub" x="455" y="478" text-anchor="middle">chunks / vectors</text>
+
+        <rect class="box storage" x="560" y="410" width="170" height="110" rx="7" />
+        <text class="box-title" x="645" y="434" text-anchor="middle">MinIO / 本地磁盘</text>
+        <text class="box-sub" x="645" y="458" text-anchor="middle">原始文档 Blob</text>
+        <text class="box-sub" x="645" y="478" text-anchor="middle">Embedding 缓存</text>
+
+        <rect class="box external" x="750" y="410" width="170" height="110" rx="7" />
+        <text class="box-title" x="835" y="434" text-anchor="middle">Embedding 模型</text>
+        <text class="box-sub" x="835" y="458" text-anchor="middle">文本 → 向量</text>
+        <text class="box-sub" x="835" y="478" text-anchor="middle">OpenAI 兼容 API</text>
+
+        <rect class="box external" x="940" y="410" width="170" height="110" rx="7" />
+        <text class="box-title" x="1025" y="434" text-anchor="middle">LLM</text>
+        <text class="box-sub" x="1025" y="458" text-anchor="middle">ChatModel</text>
+        <text class="box-sub" x="1025" y="478" text-anchor="middle">reasoning + delta</text>
+
+        <!-- 05 文档解析流水线 -->
+        <text class="band-label" x="32" y="618">05 · 文档流水线</text>
+        <rect class="box service" x="180" y="580" width="220" height="76" rx="7" />
+        <text class="box-title" x="290" y="604" text-anchor="middle">Apache Tika 2.9</text>
+        <text class="box-sub" x="290" y="624" text-anchor="middle">PDF / Word / Excel / TXT</text>
+        <text class="box-sub" x="290" y="642" text-anchor="middle">QA CSV 特殊解析</text>
+
+        <rect class="box service" x="460" y="580" width="220" height="76" rx="7" />
+        <text class="box-title" x="570" y="604" text-anchor="middle">Chunk 分片策略</text>
+        <text class="box-sub" x="570" y="624" text-anchor="middle">SEMANTIC / FIXED / QA</text>
+        <text class="box-sub" x="570" y="642" text-anchor="middle">size=800 · overlap=120</text>
+
+        <rect class="box service" x="740" y="580" width="220" height="76" rx="7" />
+        <text class="box-title" x="850" y="604" text-anchor="middle">异步索引写入</text>
+        <text class="box-sub" x="850" y="624" text-anchor="middle">Chunk + Embedding 入库</text>
+        <text class="box-sub" x="850" y="642" text-anchor="middle">Vector + BM25 双索引</text>
+
+        <!-- ========== 主流程箭头（走空白通道，不穿过方框） ========== -->
+        <path d="M 310 94 V 112 H 645 V 138" fill="none" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+        <text class="flow-label" x="322" y="107">① HTTP / SSE 请求</text>
+
+        <path d="M 645 198 V 240" fill="none" stroke="#34d399" stroke-width="1.8" marker-end="url(#arrow-green)" />
+        <text class="flow-label" x="657" y="222">② 业务调用</text>
+
+        <path d="M 265 360 V 410" fill="none" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrow-violet)" />
+        <path d="M 455 360 V 410" fill="none" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrow-violet)" />
+        <path d="M 645 360 V 410" fill="none" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrow-amber)" />
+        <path d="M 835 360 V 410" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+        <path d="M 1025 360 V 410" fill="none" stroke="#94a3b8" stroke-width="1.5" marker-end="url(#arrow-slate)" />
+        <text class="flow-label" x="1160" y="388" text-anchor="end">③ 存储 / 推理</text>
+
+        <path d="M 1110 465 H 1160 V 68 H 440" fill="none" stroke="#22d3ee" stroke-width="1.8" marker-end="url(#arrow-cyan)" />
+        <text class="flow-label" x="1148" y="58" text-anchor="end">④ SSE 流式响应</text>
+
+        <!-- 文档上传触发异步流水线 -->
+        <path d="M 645 520 V 548 H 290 V 580" fill="none" stroke="#34d399" stroke-width="1.5"
+              stroke-dasharray="5,4" marker-end="url(#arrow-green)" />
+        <text class="flow-label" x="360" y="542">upload → parse → chunk → index</text>
+        <path d="M 400 618 H 460" fill="none" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)" />
+        <path d="M 680 618 H 740" fill="none" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrow-green)" />
+
+        <text class="note" x="32" y="748">配置前缀: rag.{storage, chunk, retrieval, cache, prompt} · 文档状态: PENDING → PARSING → CHUNKING → EMBEDDING → READY</text>
+      </svg>
+    </main>
+
+    <section class="cards">
+      <article class="card">
+        <div class="card-header">
+          <span class="card-dot emerald"></span>
+          <h3>检索链路 RetrievalPipeline</h3>
+        </div>
+        <ul>
+          <li>Embedding 向量化检索</li>
+          <li>BM25 关键词检索</li>
+          <li>RRF / 加权融合排序</li>
+          <li>可选 BGE-Reranker 重排</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="card-dot violet"></span>
+          <h3>生成链路 GenerationFlow</h3>
+        </div>
+        <ul>
+          <li>System + Context Prompt</li>
+          <li>流式 LLM 调用</li>
+          <li>思考过程与正文分离</li>
+          <li>空回答校验 (length guard)</li>
+        </ul>
+      </article>
+
+      <article class="card">
+        <div class="card-header">
+          <span class="card-dot amber"></span>
+          <h3>文档流水线 DocumentPipeline</h3>
+        </div>
+        <ul>
+          <li>Tika 2.9 多格式解析</li>
+          <li>SEMANTIC / FIXED / QA 切片</li>
+          <li>Vector + BM25 双索引</li>
+          <li>异步写入，返回 ACCEPTED</li>
+        </ul>
+      </article>
+    </section>
+
+    <p class="footer">rag-bot-backend v1.0.0 · Spring Boot 3.5.16 + Spring AI 1.1.8 · Java 21</p>
+  </div>
+</body>
+</html>

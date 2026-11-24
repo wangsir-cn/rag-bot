@@ -27,6 +27,49 @@ const paramsPopover = ref(false)
 // 只有一条欢迎消息时展示欢迎面板
 const isWelcome = computed(() => messages.value.length === 1 && messages.value[0].id === 'welcome')
 
+// 来源标签默认显示前 6 条，其余折叠，按消息 id 分别记录展开状态
+const CITATION_PREVIEW = 6
+const expandedCitations = ref({})
+function visibleCitations(m) {
+  return expandedCitations.value[m.id] ? m.citations : m.citations.slice(0, CITATION_PREVIEW)
+}
+function toggleCitations(m) {
+  expandedCitations.value = { ...expandedCitations.value, [m.id]: !expandedCitations.value[m.id] }
+}
+
+/** 把答案中的 [n] 拆成普通文本和可点击角标 */
+function splitCitations(text) {
+  const source = String(text || '')
+  const parts = []
+  const re = /\[(\d+)\]/g
+  let last = 0
+  let match
+  while ((match = re.exec(source)) !== null) {
+    if (match.index > last) parts.push({ type: 'text', text: source.slice(last, match.index) })
+    parts.push({ type: 'cite', index: Number(match[1]) })
+    last = match.index + match[0].length
+  }
+  if (!parts.length) return [{ type: 'text', text: source }]
+  if (last < source.length) parts.push({ type: 'text', text: source.slice(last) })
+  return parts
+}
+
+/** 点击答案角标：滚动到对应来源标签并短暂高亮 */
+function focusCitation(m, index) {
+  const root = messagesRef.value
+  const find = () => root?.querySelector(`[data-message-id="${m.id}"] .citation-chip[data-cite-index="${index}"]`)
+  let el = find()
+  if (!el && !expandedCitations.value[m.id]) {
+    expandedCitations.value = { ...expandedCitations.value, [m.id]: true }
+    nextTick(() => focusCitation(m, index))
+    return
+  }
+  if (!el) { ElMessage.info('未找到对应来源标签'); return }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  el.classList.add('cite-focus')
+  setTimeout(() => el.classList.remove('cite-focus'), 1600)
+}
+
 onMounted(async () => {
   try {
     kbs.value = await apiListKb()
@@ -140,7 +183,14 @@ function handleKeydown(event) {
 function gotoChunk(citation) {
   const kbId = citation.knowledgeBaseId || selectedKbId.value
   if (!kbId || !citation.chunkId) { ElMessage.warning('该片段无跳转信息'); return }
-  router.push({ path: '/knowledge', query: { kbId, chunkId: citation.chunkId } })
+  router.push({
+    path: '/knowledge',
+    query: {
+      kbId,
+      documentId: citation.documentId || undefined,
+      chunkId: citation.chunkId
+    }
+  })
 }
 </script>
 
@@ -239,7 +289,7 @@ function gotoChunk(citation) {
               <el-icon v-if="m.role === 'user'"><User /></el-icon>
               <el-icon v-else><Bot /></el-icon>
             </div>
-            <div class="message-content">
+            <div class="message-content" :data-message-id="m.id">
               <div class="message-author">{{ m.role === 'user' ? '我' : 'RAG 助手' }}</div>
               <div v-if="m.reasoning" class="reasoning-box">
                 <div class="reasoning-title" @click="m.reasoningOpen = !m.reasoningOpen">
@@ -249,20 +299,33 @@ function gotoChunk(citation) {
                 </div>
                 <div v-show="m.reasoningOpen" class="reasoning-text" :data-mid="m.id">{{ m.reasoning }}<span v-if="m.streaming && !m.content" class="streaming-caret"></span></div>
               </div>
-              <div v-if="m.content || !m.streaming" class="message-bubble">{{ m.content }}<span v-if="m.streaming" class="streaming-caret"></span></div>
+              <div v-if="m.content || !m.streaming" class="message-bubble"><template v-for="(part, i) in splitCitations(m.content)" :key="i"><span v-if="part.type === 'cite'" class="inline-cite" :title="`跳转到引用 [${part.index}]`" @click="focusCitation(m, part.index)">[{{ part.index }}]</span><template v-else>{{ part.text }}</template></template><span v-if="m.streaming" class="streaming-caret"></span></div>
               <div v-if="m.citations?.length" class="citations">
-                <div v-for="c in m.citations" :key="c.chunkId" class="citation-with-jump">
-                  <CitationCard :citation="c" />
-                  <el-button link type="primary" size="small" @click="gotoChunk(c)">跳转片段</el-button>
-                </div>
+                <span class="sources-label">引用来源 <span class="sources-count">{{ m.citations.length }}</span></span>
+                <CitationCard
+                  v-for="c in visibleCitations(m)"
+                  :key="c.chunkId || c.index"
+                  :citation="c"
+                  :jumpable="!!c.chunkId && !!(c.knowledgeBaseId || selectedKbId)"
+                  @jump="gotoChunk(c)"
+                />
+                <button v-if="m.citations.length > CITATION_PREVIEW" type="button" class="citations-expand" @click="toggleCitations(m)">
+                  {{ expandedCitations[m.id] ? '收起' : `+${m.citations.length - CITATION_PREVIEW} 更多` }}
+                </button>
               </div>
               <div v-if="m.meta" class="run-meta">
                 <template v-if="m.meta.mode === 'GENERAL'">通用对话 · 未检索知识库</template>
                 <template v-else>
                   <div>命中 {{ m.meta.citationCount }} 个片段 · 向量 {{ m.meta.vectorCount }} / 全文 {{ m.meta.bm25Count }} · 耗时 {{ m.meta.totalMs }}ms</div>
                   <div v-if="m.meta.applied && Object.keys(m.meta.applied).length" class="applied-line">
-                    <span>生效参数：</span>
-                    <span v-for="(val, key) in m.meta.applied" :key="key" class="applied-chip">{{ key }}={{ val }}</span>
+                    <el-popover placement="top" :width="360" trigger="click">
+                      <template #reference>
+                        <button type="button" class="params-trigger">检索参数 ▾</button>
+                      </template>
+                      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+                        <span v-for="(val, key) in m.meta.applied" :key="key" class="applied-chip">{{ key }}={{ val }}</span>
+                      </div>
+                    </el-popover>
                   </div>
                 </template>
               </div>
@@ -286,7 +349,7 @@ function gotoChunk(citation) {
             </el-button>
           </div>
           <div class="composer-hint">
-            {{ selectedKbId ? '回答基于所选知识库生成 · 引用可点击跳转到知识库切片' : '通用对话模式 · 直接提问即可，模型将基于自身知识回答' }}
+            {{ selectedKbId ? '回答基于所选知识库生成 · 悬浮来源看详情，点击跳转切片' : '通用对话模式 · 直接提问即可，模型将基于自身知识回答' }}
           </div>
         </div>
       </footer>
@@ -357,7 +420,29 @@ function gotoChunk(citation) {
 .message-row.user .message-bubble { background: linear-gradient(135deg, #409eff, #66b1ff); border-color: transparent; color: #fff; border-radius: 14px 4px 14px 14px; }
 .streaming-caret { display: inline-block; width: 7px; height: 15px; background: var(--rag-primary); vertical-align: middle; margin-left: 3px; animation: blink 0.8s infinite; }
 @keyframes blink { 50% { opacity: 0; } }
-.citation-with-jump { display: flex; align-items: center; gap: 8px; }
+/* 答案里的 [n]：点击定位到对应来源标签 */
+.inline-cite {
+  display: inline-block; color: #2563eb; background: #eaf3ff;
+  border-radius: 4px; padding: 0 3px; font-size: 11px; line-height: 1.4;
+  vertical-align: super; cursor: pointer;
+}
+.inline-cite:hover { background: #d9ecff; }
+/* 来源标签条：业界常见做法——正文上标 + 紧凑来源列表，详情靠悬浮 */
+.citations { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; padding-left: 2px; }
+.sources-label { display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; font-size: 12px; color: #909399; white-space: nowrap; }
+.sources-count { font-size: 11px; line-height: 17px; padding: 0 6px; border-radius: 9px; color: #2563eb; background: #ecf5ff; }
+.citations-expand {
+  height: 26px; padding: 0 9px; border: 1px dashed #dcdfe6; border-radius: 13px;
+  background: none; font-size: 11px; color: #909399; cursor: pointer;
+}
+.citations-expand:hover { color: #409eff; border-color: #b3d8ff; }
+.cite-focus { animation: cite-pulse 1.6s ease; }
+@keyframes cite-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(64, 158, 255, 0); }
+  20%, 70% { box-shadow: 0 0 0 3px rgba(64, 158, 255, .25); }
+}
+.params-trigger { background: #f4f4f5; border: none; border-radius: 4px; padding: 2px 7px; font-size: 11px; color: #909399; cursor: pointer; }
+.params-trigger:hover { color: #409eff; }
 .run-meta { font-size: 11px; color: #a8abb2; margin-top: 8px; }
 .applied-line { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
 .applied-chip { font-family: monospace; background: #f4f4f5; color: #909399; padding: 2px 6px; border-radius: 4px; }
@@ -387,6 +472,4 @@ function gotoChunk(citation) {
 .send-btn.is-disabled { background: #c0c4cc; border-color: #c0c4cc; color: #fff; }
 .composer-hint { text-align: center; font-size: 11px; color: #c0c4cc; margin-top: 10px; }
 
-/* 引用卡片（组件无 scoped，这里补充跳转行间距） */
-.citation-with-jump { margin-bottom: 8px; }
 </style>
