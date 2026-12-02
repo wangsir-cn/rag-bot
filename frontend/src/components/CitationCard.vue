@@ -31,6 +31,7 @@ function doJump() {
            @click="doJump" @keydown.enter="doJump" @keydown.space.prevent="doJump">
         <span class="chip-index">{{ citation.index }}</span>
         <span class="chip-name">{{ docName }}</span>
+        <span v-if="isQa" class="chip-kind">QA</span>
         <span class="chip-seg">#{{ segment }}</span>
       </div>
     </template>
@@ -59,38 +60,45 @@ function doJump() {
 
 <style scoped>
 .citation-chip {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 5px;
-  max-width: 230px;
-  height: 26px;
-  padding: 0 7px 0 3px;
-  border: 1px solid var(--rag-border);
-  border-radius: 13px;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px 0 5px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
   background: #fff;
   color: #4b5563;
   font-size: 12px;
+  line-height: 1;
   user-select: none;
   vertical-align: middle;
-  transition: border-color .15s, background .15s;
+  transition: border-color .15s, background .15s, box-shadow .15s;
 }
 .citation-chip.is-jumpable { cursor: pointer; }
-.citation-chip.is-jumpable:hover { border-color: #b3d8ff; background: #f5faff; }
+.citation-chip.is-jumpable:hover { border-color: #b3d8ff; background: #f7fbff; box-shadow: 0 2px 8px rgba(64, 158, 255, .1); }
 .citation-chip:focus-visible { outline: 2px solid var(--rag-primary); outline-offset: 2px; }
 .chip-index {
   flex: none;
-  width: 17px;
-  height: 17px;
-  border-radius: 50%;
-  background: #ecf5ff;
+  width: 18px;
+  height: 18px;
+  border-radius: 6px;
+  background: #eef4ff;
   color: #2563eb;
   font-size: 11px;
   font-weight: 600;
-  line-height: 17px;
+  line-height: 18px;
   text-align: center;
+  font-variant-numeric: tabular-nums;
 }
-.chip-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip-seg { flex: none; font-size: 11px; color: #a8abb2; font-variant-numeric: tabular-nums; }
+.chip-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-kind {
+  flex: none; font-size: 10px; line-height: 15px; padding: 0 4px; border-radius: 3px;
+  color: #0f766e; background: #e6fbf6; font-weight: 600; letter-spacing: .02em;
+}
+.chip-seg { flex: none; font-size: 11px; color: #b1b3b8; font-variant-numeric: tabular-nums; }
 
 /* 悬浮详情 */
 .pop-head { display: flex; align-items: center; gap: 6px; }

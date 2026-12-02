@@ -30,13 +30,22 @@ public class ToolKitFactory implements ApplicationContextAware {
     private static final Logger log = LoggerFactory.getLogger(ToolKitFactory.class);
 
     private final com.example.ragbot.agent.config.AgentProperties properties;
+    private final com.example.ragbot.service.KnowledgeBaseService knowledgeBaseService;
+    private final com.example.ragbot.service.RetrievalServiceV2 retrievalService;
+    private final com.example.ragbot.repository.DocumentRepositoryV2 documentRepository;
     private final List<Object> toolBeans = new ArrayList<>();
     private final List<McpClientWrapper> mcpClients = new ArrayList<>();
     private ApplicationContext applicationContext;
     private boolean initialized = false;
 
-    public ToolKitFactory(com.example.ragbot.agent.config.AgentProperties properties) {
+    public ToolKitFactory(com.example.ragbot.agent.config.AgentProperties properties,
+                          com.example.ragbot.service.KnowledgeBaseService knowledgeBaseService,
+                          com.example.ragbot.service.RetrievalServiceV2 retrievalService,
+                          com.example.ragbot.repository.DocumentRepositoryV2 documentRepository) {
         this.properties = properties;
+        this.knowledgeBaseService = knowledgeBaseService;
+        this.retrievalService = retrievalService;
+        this.documentRepository = documentRepository;
     }
 
     @Override
@@ -79,7 +88,8 @@ public class ToolKitFactory implements ApplicationContextAware {
         }
     }
 
-    public Toolkit createToolkit() {
+    /** 构建 agent 的工具箱；userId 决定 RAG 工具能看到哪些知识库 */
+    public Toolkit createToolkit(String userId) {
         Toolkit toolkit = new Toolkit();
         List<Object> beansSnapshot;
         synchronized (toolBeans) {
@@ -91,6 +101,14 @@ public class ToolKitFactory implements ApplicationContextAware {
             } catch (Exception e) {
                 log.warn("Failed to register tool bean {}: {}", bean.getClass().getSimpleName(), e.getMessage());
             }
+        }
+        // RAG 工具带用户态（只能看/只能检索该用户的知识库），
+        // 因此按 agent 实例化，不能注册成 Spring 单例 Bean
+        try {
+            toolkit.registerTool(new com.example.ragbot.agent.tools.RagQueryTools(
+                    parseUserId(userId), knowledgeBaseService, retrievalService, documentRepository));
+        } catch (Exception e) {
+            log.warn("Failed to register RagQueryTools: {}", e.getMessage());
         }
         // 注册 MCP 客户端
         List<McpClientWrapper> clientsSnapshot;
@@ -105,6 +123,15 @@ public class ToolKitFactory implements ApplicationContextAware {
             }
         }
         return toolkit;
+    }
+
+    private java.util.UUID parseUserId(String userId) {
+        if (userId == null || userId.isBlank() || "anonymous".equals(userId)) return null;
+        try {
+            return java.util.UUID.fromString(userId);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
     }
 
     public List<String> getToolNames() {
@@ -126,17 +153,24 @@ public class ToolKitFactory implements ApplicationContextAware {
             beansSnapshot = new ArrayList<>(toolBeans);
         }
         for (Object bean : beansSnapshot) {
-            for (Method m : bean.getClass().getMethods()) {
-                Tool tool = m.getAnnotation(Tool.class);
-                if (tool == null || !seen.add(tool.name())) continue;
-                Map<String, Object> info = new LinkedHashMap<>();
-                info.put("name", tool.name());
-                info.put("description", tool.description());
-                info.put("source", bean.getClass().getSimpleName());
-                list.add(info);
-            }
+            appendToolInfo(list, seen, bean.getClass(), bean.getClass().getSimpleName());
         }
+        // RAG 工具按用户实例化、不是 Spring Bean，这里单独补上描述
+        appendToolInfo(list, seen, com.example.ragbot.agent.tools.RagQueryTools.class, "RagQueryTools");
         return list;
+    }
+
+    private void appendToolInfo(List<Map<String, Object>> list, Set<String> seen,
+                                Class<?> clazz, String source) {
+        for (Method m : clazz.getMethods()) {
+            Tool tool = m.getAnnotation(Tool.class);
+            if (tool == null || !seen.add(tool.name())) continue;
+            Map<String, Object> info = new LinkedHashMap<>();
+            info.put("name", tool.name());
+            info.put("description", tool.description());
+            info.put("source", source);
+            list.add(info);
+        }
     }
 
     public void addMcpClient(McpClientWrapper client) {

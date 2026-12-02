@@ -216,7 +216,7 @@ public class AgentScopeEngine {
                 .name("rag-bot-agent")
                 .sysPrompt(properties.getSysPrompt())
                 .model(model)
-                .toolkit(toolKitFactory.createToolkit())
+                .toolkit(toolKitFactory.createToolkit(userId))
                 .workspace(Paths.get(properties.getWorkspacePath()))
                 .stateStore(new JsonFileAgentStateStore(
                         Paths.get(properties.getStateStorePath())))

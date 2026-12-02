@@ -27,8 +27,8 @@ const paramsPopover = ref(false)
 // 只有一条欢迎消息时展示欢迎面板
 const isWelcome = computed(() => messages.value.length === 1 && messages.value[0].id === 'welcome')
 
-// 来源标签默认显示前 6 条，其余折叠，按消息 id 分别记录展开状态
-const CITATION_PREVIEW = 6
+// 来源标签默认显示 3 条（一行），其余展开，按消息 id 分别记录展开状态
+const CITATION_PREVIEW = 3
 const expandedCitations = ref({})
 function visibleCitations(m) {
   return expandedCitations.value[m.id] ? m.citations : m.citations.slice(0, CITATION_PREVIEW)
@@ -300,33 +300,46 @@ function gotoChunk(citation) {
                 <div v-show="m.reasoningOpen" class="reasoning-text" :data-mid="m.id">{{ m.reasoning }}<span v-if="m.streaming && !m.content" class="streaming-caret"></span></div>
               </div>
               <div v-if="m.content || !m.streaming" class="message-bubble"><template v-for="(part, i) in splitCitations(m.content)" :key="i"><span v-if="part.type === 'cite'" class="inline-cite" :title="`跳转到引用 [${part.index}]`" @click="focusCitation(m, part.index)">[{{ part.index }}]</span><template v-else>{{ part.text }}</template></template><span v-if="m.streaming" class="streaming-caret"></span></div>
-              <div v-if="m.citations?.length" class="citations">
-                <span class="sources-label">引用来源 <span class="sources-count">{{ m.citations.length }}</span></span>
-                <CitationCard
-                  v-for="c in visibleCitations(m)"
-                  :key="c.chunkId || c.index"
-                  :citation="c"
-                  :jumpable="!!c.chunkId && !!(c.knowledgeBaseId || selectedKbId)"
-                  @jump="gotoChunk(c)"
-                />
-                <button v-if="m.citations.length > CITATION_PREVIEW" type="button" class="citations-expand" @click="toggleCitations(m)">
-                  {{ expandedCitations[m.id] ? '收起' : `+${m.citations.length - CITATION_PREVIEW} 更多` }}
-                </button>
+              <div v-if="m.citations?.length" class="sources">
+                <div class="sources-head">
+                  <span class="sources-title">
+                    <el-icon><Link /></el-icon>引用来源
+                  </span>
+                  <span class="sources-count">{{ m.citations.length }}</span>
+                  <span v-if="m.meta && m.meta.mode !== 'GENERAL'" class="sources-stat">
+                    命中 {{ m.meta.citationCount }} 条 · 向量 {{ m.meta.vectorCount }} / 全文 {{ m.meta.bm25Count }} · {{ m.meta.totalMs }}ms
+                  </span>
+                  <span class="sources-spacer"></span>
+                  <el-popover v-if="m.meta?.applied && Object.keys(m.meta.applied).length"
+                              placement="top-end" :width="340" trigger="click">
+                    <template #reference>
+                      <button type="button" class="sources-action">检索参数</button>
+                    </template>
+                    <div class="params-pop-title">本次生效的检索参数</div>
+                    <div class="params-pop-grid">
+                      <span v-for="(val, key) in m.meta.applied" :key="key" class="applied-chip">{{ key }}={{ val }}</span>
+                    </div>
+                  </el-popover>
+                  <button v-if="m.citations.length > CITATION_PREVIEW" type="button"
+                          class="sources-action sources-toggle" @click="toggleCitations(m)">
+                    {{ expandedCitations[m.id] ? '收起' : `全部 ${m.citations.length} 条` }}
+                    <el-icon :class="{ flipped: expandedCitations[m.id] }"><ArrowDown /></el-icon>
+                  </button>
+                </div>
+                <div class="sources-grid">
+                  <CitationCard
+                    v-for="c in visibleCitations(m)"
+                    :key="c.chunkId || c.index"
+                    :citation="c"
+                    :jumpable="!!c.chunkId && !!(c.knowledgeBaseId || selectedKbId)"
+                    @jump="gotoChunk(c)"
+                  />
+                </div>
               </div>
-              <div v-if="m.meta" class="run-meta">
+              <div v-if="m.meta && (m.meta.mode === 'GENERAL' || !m.citations?.length)" class="run-meta">
                 <template v-if="m.meta.mode === 'GENERAL'">通用对话 · 未检索知识库</template>
                 <template v-else>
-                  <div>命中 {{ m.meta.citationCount }} 个片段 · 向量 {{ m.meta.vectorCount }} / 全文 {{ m.meta.bm25Count }} · 耗时 {{ m.meta.totalMs }}ms</div>
-                  <div v-if="m.meta.applied && Object.keys(m.meta.applied).length" class="applied-line">
-                    <el-popover placement="top" :width="360" trigger="click">
-                      <template #reference>
-                        <button type="button" class="params-trigger">检索参数 ▾</button>
-                      </template>
-                      <div style="display:flex;flex-wrap:wrap;gap:5px;">
-                        <span v-for="(val, key) in m.meta.applied" :key="key" class="applied-chip">{{ key }}={{ val }}</span>
-                      </div>
-                    </el-popover>
-                  </div>
+                  未检索到相关片段 · 向量 {{ m.meta.vectorCount }} / 全文 {{ m.meta.bm25Count }} · {{ m.meta.totalMs }}ms
                 </template>
               </div>
             </div>
@@ -427,25 +440,32 @@ function gotoChunk(citation) {
   vertical-align: super; cursor: pointer;
 }
 .inline-cite:hover { background: #d9ecff; }
-/* 来源标签条：业界常见做法——正文上标 + 紧凑来源列表，详情靠悬浮 */
-.citations { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; padding-left: 2px; }
-.sources-label { display: inline-flex; align-items: center; gap: 5px; margin-right: 2px; font-size: 12px; color: #909399; white-space: nowrap; }
-.sources-count { font-size: 11px; line-height: 17px; padding: 0 6px; border-radius: 9px; color: #2563eb; background: #ecf5ff; }
-.citations-expand {
-  height: 26px; padding: 0 9px; border: 1px dashed #dcdfe6; border-radius: 13px;
-  background: none; font-size: 11px; color: #909399; cursor: pointer;
+/* 来源区：一行头信息 + 等宽网格，避免标签长短不齐导致的参差换行 */
+.sources { margin-top: 10px; }
+.sources-head { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; min-height: 20px; }
+.sources-title { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #909399; white-space: nowrap; }
+.sources-title .el-icon { font-size: 13px; }
+.sources-count { font-size: 11px; line-height: 17px; padding: 0 6px; border-radius: 9px; color: #2563eb; background: #ecf5ff; font-variant-numeric: tabular-nums; }
+.sources-stat { font-size: 11px; color: #c0c4cc; margin-left: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.sources-spacer { flex: 1 1 auto; min-width: 4px; }
+.sources-action {
+  flex: none; display: inline-flex; align-items: center; gap: 2px;
+  height: 22px; padding: 0 7px; border: none; border-radius: 6px;
+  background: none; font-size: 11px; color: #909399; cursor: pointer; white-space: nowrap;
 }
-.citations-expand:hover { color: #409eff; border-color: #b3d8ff; }
+.sources-action:hover { background: #f2f4f7; color: #409eff; }
+.sources-action .el-icon { font-size: 11px; transition: transform .2s; }
+.sources-action .el-icon.flipped { transform: rotate(180deg); }
+.sources-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
+.params-pop-title { font-size: 12px; color: #909399; margin-bottom: 8px; }
+.params-pop-grid { display: flex; flex-wrap: wrap; gap: 5px; }
 .cite-focus { animation: cite-pulse 1.6s ease; }
 @keyframes cite-pulse {
   0%, 100% { box-shadow: 0 0 0 0 rgba(64, 158, 255, 0); }
   20%, 70% { box-shadow: 0 0 0 3px rgba(64, 158, 255, .25); }
 }
-.params-trigger { background: #f4f4f5; border: none; border-radius: 4px; padding: 2px 7px; font-size: 11px; color: #909399; cursor: pointer; }
-.params-trigger:hover { color: #409eff; }
-.run-meta { font-size: 11px; color: #a8abb2; margin-top: 8px; }
-.applied-line { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
-.applied-chip { font-family: monospace; background: #f4f4f5; color: #909399; padding: 2px 6px; border-radius: 4px; }
+.run-meta { font-size: 11px; color: #c0c4cc; margin-top: 8px; }
+.applied-chip { font-family: monospace; background: #f4f4f5; color: #909399; padding: 2px 6px; border-radius: 4px; font-size: 11px; }
 
 /* 欢迎面板 */
 .welcome-panel { max-width: 660px; margin: 6vh auto 0; text-align: center; }
