@@ -15,6 +15,13 @@ node_modules/
 storage/
 logs/
 *.log
+# Agent 运行时数据（会话存档 / 工作区 / 记忆状态），不要提交
+agent-sessions/
+agent-workspace/
+agent-state/
+backend/agent-sessions/
+backend/agent-workspace/
+backend/agent-state/
 
 # Environment / secrets
 .env

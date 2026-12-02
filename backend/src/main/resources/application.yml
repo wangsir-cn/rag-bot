@@ -93,6 +93,38 @@ app:
   mail:
     from: ${MAIL_FROM:}
 
+# ===== AgentScope Agent =====
+agent:
+  model: ${AGENT_MODEL:dashscope:qwen-plus}
+  sys-prompt: |
+    You are a powerful AI Agent with access to many tools. You can:
+    - Search the web for information
+    - Query knowledge bases (RAG)
+    - Read and write files
+    - Execute shell commands
+    - Run Python code in a sandbox
+    - Browse web pages
+    - Manage MCP servers and skills
+    - Spawn sub-agents for parallel work
+    - Plan complex tasks
+
+    Always think step by step, use tools when needed, and provide clear answers.
+    Respond in Chinese unless the user asks for another language.
+  workspace-path: ./agent-workspace
+  state-store-path: ./agent-state
+  # 前端「对话记录」用的会话存档目录（按用户分目录）
+  sessions-path: ./agent-sessions
+  # 技能目录：*.md 或 <skill>/SKILL.md
+  skills-path: ./agent-workspace/skills
+  max-iters: 30
+  max-cached-agents: 50
+  compaction-trigger-messages: 40
+  compaction-keep-messages: 15
+  enable-plan-mode: true
+  enable-meta-tool: true
+  enable-task-list: true
+  rag-backend-url: http://localhost:8090
+
 management:
   endpoints:
     web:

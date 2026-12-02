@@ -51,6 +51,10 @@ async function changePassword() {
           <el-icon><Search /></el-icon>
           <span>检索调试</span>
         </el-menu-item>
+        <el-menu-item index="/agent">
+          <el-icon><MagicStick /></el-icon>
+          <span>Agent 智能体</span>
+        </el-menu-item>
       </el-menu>
       <div class="aside-footer">Spring AI · pgvector</div>
     </el-aside>

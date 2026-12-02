@@ -18,6 +18,9 @@ const routes = [
   },
   {
     path: '/debug', name: 'debug', component: () => import('../views/DebugView.vue'), meta: { title: '检索调试' }
+  },
+  {
+    path: '/agent', name: 'agent', component: () => import('../views/AgentView.vue'), meta: { title: 'Agent 智能体' }
   }
 ]
 
