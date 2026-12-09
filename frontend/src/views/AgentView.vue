@@ -123,7 +123,7 @@
 
               <!-- 思考过程 -->
               <div v-if="m.thinking" class="thinking-box">
-                <button class="thinking-head" @click="m.thinkingOpen = !m.thinkingOpen">
+                <button class="thinking-head" @click="toggleThinking(m)">
                   <el-icon class="thinking-icon">
                     <Loading v-if="m.streaming && !m.content" class="is-loading" />
                     <Cpu v-else />
@@ -131,8 +131,12 @@
                   <span>{{ m.streaming && !m.content ? '思考中…' : '思考过程' }}</span>
                   <el-icon class="chev" :class="{ open: m.thinkingOpen }"><ArrowDown /></el-icon>
                 </button>
-                <div v-show="m.thinkingOpen" class="thinking-text">{{ m.thinking }}<span
-                  v-if="m.streaming && !m.content" class="caret"></span></div>
+                <div
+                  v-show="m.thinkingOpen"
+                  :data-thinking-id="m.id"
+                  class="thinking-text"
+                  @scroll="onThinkingScroll(m.id, $event)"
+                >{{ m.thinking }}<span v-if="m.streaming && !m.content" class="caret"></span></div>
               </div>
 
               <!-- 工具步骤 -->
@@ -422,6 +426,7 @@ function newChat() {
   currentSessionId.value = ''
   messages.value = []
   mdCache.clear()
+  thinkingPinned.clear()
   input.value = ''
   nextTick(() => scrollToBottom(true))
 }
@@ -432,6 +437,7 @@ async function openSession(id) {
   loadingSession.value = true
   messages.value = []
   mdCache.clear()
+  thinkingPinned.clear()
   try {
     const detail = await apiAgentSession(id)
     const session = detail.session || {}
@@ -564,6 +570,7 @@ async function send(text) {
         },
         onThinking: (d) => {
           answer.thinking += d.content || ''
+          scrollThinking(answer.id)
           scrollToBottom()
         },
         onDelta: (d) => {
@@ -617,7 +624,10 @@ async function send(text) {
     }
   } finally {
     answer.streaming = false
-    if (answer.thinking) answer.thinkingOpen = false
+    if (answer.thinking) {
+      answer.thinkingOpen = false
+      resetThinking(answer.id)
+    }
     if (answer.tools.length && answer.content) answer.stepsOpen = false
     sending.value = false
     controller = null
@@ -754,6 +764,57 @@ function scrollToBottom(force = false) {
     if (!el) return
     el.scrollTop = el.scrollHeight
     atBottom.value = true
+  })
+}
+
+/* 思考过程是自带滚动的固定高度框：流式追加时让它自己吸底，否则文字涨满后
+   只有滚动条变短、内容停在顶部。用户手动上滑阅读时暂停跟随，滑回底部自动恢复。 */
+const thinkingPinned = new Map() // messageId -> 是否贴底（默认贴底）
+
+function thinkingEl(id) {
+  const root = messagesRef.value
+  if (!root) return null
+  return root.querySelector(`[data-thinking-id="${id}"]`)
+}
+
+function onThinkingScroll(id, event) {
+  const el = event.target
+  if (!el) return
+  const gap = el.scrollHeight - el.scrollTop - el.clientHeight
+  if (gap < 24) thinkingPinned.set(id, true)
+  else if (gap > 120) thinkingPinned.set(id, false)
+}
+
+function scrollThinking(id) {
+  if (thinkingPinned.get(id) === false) return
+  nextTick(() => {
+    const el = thinkingEl(id)
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+  })
+}
+
+function resetThinking(id) {
+  thinkingPinned.delete(id)
+  nextTick(() => {
+    const el = thinkingEl(id)
+    if (el) el.scrollTop = 0
+  })
+}
+
+/** 展开/收起思考过程：流式中的展开跟随最新文字，已结束的展开从头看起 */
+function toggleThinking(m) {
+  m.thinkingOpen = !m.thinkingOpen
+  if (!m.thinkingOpen) return
+  nextTick(() => {
+    const el = thinkingEl(m.id)
+    if (!el) return
+    if (m.streaming) {
+      thinkingPinned.set(m.id, true)
+      el.scrollTop = el.scrollHeight
+    } else {
+      el.scrollTop = 0
+    }
   })
 }
 
@@ -1046,8 +1107,13 @@ async function removeMcp(name) {
 .thinking-text {
   padding: 0 12px 10px; font-size: 13px; line-height: 1.7;
   color: #77808f; white-space: pre-wrap; word-break: break-word;
-  max-height: 260px; overflow-y: auto;
+  max-height: 260px; overflow-y: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: #d3dae6 transparent;
 }
+.thinking-text::-webkit-scrollbar { width: 6px; }
+.thinking-text::-webkit-scrollbar-thumb { background: #d3dae6; border-radius: 3px; }
+.thinking-text::-webkit-scrollbar-thumb:hover { background: #bcc6d6; }
+.thinking-text::-webkit-scrollbar-track { background: transparent; }
 .chev { margin-left: auto; transition: transform 0.2s; transform: rotate(-90deg); flex-shrink: 0; }
 .chev.open { transform: rotate(0deg); }
 
