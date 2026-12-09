@@ -4,6 +4,7 @@ import com.example.ragbot.domain.*;
 import com.example.ragbot.dto.KbDtos;
 import com.example.ragbot.dto.UploadResponse;
 import com.example.ragbot.repository.*;
+import com.example.ragbot.util.JsonbUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -65,7 +66,7 @@ public class DocumentServiceV2 {
         metadata.put("extension", extension);
         metadata.put("contentType", file.getContentType());
         UUID id = docRepo.insert(kbId, userId, storedName, original, relativePath,
-                file.getSize(), file.getContentType(), fileKind, com.example.ragbot.util.JsonbUtils.toJson(metadata));
+                file.getSize(), file.getContentType(), fileKind, JsonbUtils.toJson(metadata));
 
         worker.process(id);
         return new UploadResponse(id, original, file.getSize(), DocumentStatus.PENDING.name(),

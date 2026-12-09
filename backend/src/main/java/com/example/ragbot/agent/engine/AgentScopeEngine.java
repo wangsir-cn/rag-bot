@@ -1,5 +1,7 @@
 package com.example.ragbot.agent.engine;
 
+import com.example.ragbot.agent.config.AgentProperties;
+import com.example.ragbot.repository.AiModelRepository;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.event.AgentEvent;
 import io.agentscope.core.event.AgentResultEvent;
@@ -30,6 +32,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -44,9 +47,9 @@ public class AgentScopeEngine {
 
     private static final Logger log = LoggerFactory.getLogger(AgentScopeEngine.class);
 
-    private final com.example.ragbot.agent.config.AgentProperties properties;
+    private final AgentProperties properties;
     private final ToolKitFactory toolKitFactory;
-    private final com.example.ragbot.repository.AiModelRepository modelRepository;
+    private final AiModelRepository modelRepository;
 
     @Value("${spring.ai.openai.base-url:https://api.openai.com}") private String defaultBaseUrl;
     @Value("${spring.ai.openai.api-key:}") private String defaultApiKey;
@@ -69,9 +72,9 @@ public class AgentScopeEngine {
                 }
             });
 
-    public AgentScopeEngine(com.example.ragbot.agent.config.AgentProperties properties,
+    public AgentScopeEngine(AgentProperties properties,
                             ToolKitFactory toolKitFactory,
-                            com.example.ragbot.repository.AiModelRepository modelRepository) {
+                            AiModelRepository modelRepository) {
         this.properties = properties;
         this.toolKitFactory = toolKitFactory;
         this.modelRepository = modelRepository;
@@ -250,7 +253,7 @@ public class AgentScopeEngine {
 
         if (userId != null && !userId.isBlank()) {
             try {
-                java.util.UUID uid = java.util.UUID.fromString(userId);
+                UUID uid = UUID.fromString(userId);
                 var cfg = modelRepository.findDefault(uid, "CHAT").orElse(null);
                 if (cfg != null) {
                     apiKey = cfg.apiKey();

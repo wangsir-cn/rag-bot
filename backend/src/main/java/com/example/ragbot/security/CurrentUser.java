@@ -2,6 +2,7 @@ package com.example.ragbot.security;
 
 import com.example.ragbot.domain.AppUser;
 import com.example.ragbot.repository.UserRepository;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
@@ -17,7 +18,7 @@ public class CurrentUser {
     }
 
     public UUID id() {
-        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext()
+        var auth = SecurityContextHolder.getContext()
                 .getAuthentication();
         if (auth == null || auth.getPrincipal() == null) {
             throw new IllegalStateException("未登录");

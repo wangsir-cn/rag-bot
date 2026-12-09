@@ -4,6 +4,7 @@ import com.example.ragbot.agent.engine.AgentScopeEngine;
 import com.example.ragbot.agent.engine.ToolKitFactory;
 import com.example.ragbot.agent.session.AgentSessionStore;
 import com.example.ragbot.agent.skill.AgentSkillService;
+import com.example.ragbot.agent.tools.WebSearchTools;
 import com.example.ragbot.security.CurrentUser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -45,13 +46,13 @@ public class AgentController {
     private final ToolKitFactory toolKitFactory;
     private final AgentSessionStore sessionStore;
     private final AgentSkillService skillService;
-    private final com.example.ragbot.agent.tools.WebSearchTools webSearchTools;
+    private final WebSearchTools webSearchTools;
     private final ObjectMapper objectMapper;
     private final CurrentUser currentUser;
 
     public AgentController(AgentScopeEngine engine, ToolKitFactory toolKitFactory,
                            AgentSessionStore sessionStore, AgentSkillService skillService,
-                           com.example.ragbot.agent.tools.WebSearchTools webSearchTools,
+                           WebSearchTools webSearchTools,
                            ObjectMapper objectMapper, CurrentUser currentUser) {
         this.engine = engine;
         this.toolKitFactory = toolKitFactory;

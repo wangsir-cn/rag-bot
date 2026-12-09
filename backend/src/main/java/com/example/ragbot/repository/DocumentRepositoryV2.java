@@ -1,10 +1,12 @@
 package com.example.ragbot.repository;
 
 import com.example.ragbot.domain.*;
+import com.example.ragbot.util.JsonbUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,8 +30,8 @@ public class DocumentRepositoryV2 {
             DocumentStatus.valueOf(rs.getString("status")),
             rs.getString("error_message"),
             rs.getInt("chunk_count"),
-            com.example.ragbot.util.JsonbUtils.toMap(rs.getString("metadata")),
-            rs.getObject("created_at", java.time.OffsetDateTime.class)
+            JsonbUtils.toMap(rs.getString("metadata")),
+            rs.getObject("created_at", OffsetDateTime.class)
     );
 
     public List<DocumentRecord> findByKb(UUID kbId) {

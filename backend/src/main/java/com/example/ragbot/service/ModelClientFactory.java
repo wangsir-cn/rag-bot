@@ -2,6 +2,7 @@ package com.example.ragbot.service;
 
 import com.example.ragbot.domain.AiModelConfig;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.document.MetadataMode;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
@@ -47,7 +48,7 @@ public class ModelClientFactory {
                     .dimensions(cfg.dimensions())
                     .build();
             return new OpenAiEmbeddingModel(api,
-                    org.springframework.ai.document.MetadataMode.NONE, options);
+                    MetadataMode.NONE, options);
         });
     }
 

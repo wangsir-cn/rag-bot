@@ -7,13 +7,16 @@ import com.example.ragbot.util.JsonbUtils;
 import com.example.ragbot.util.VectorUtils;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.time.OffsetDateTime;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -24,7 +27,7 @@ public class ChunkRepositoryV2 {
 
     /** 待写入的切片 + 向量 */
     public record EmbeddedChunkV2(UUID documentId, UUID kbId, int index, String chunkType,
-                                  String content, String answer, java.util.Map<String, Object> metadata,
+                                  String content, String answer, Map<String, Object> metadata,
                                   float[] embedding) {}
 
     private static final String BASE_SELECT = """
@@ -32,7 +35,7 @@ public class ChunkRepositoryV2 {
                    c.content, c.answer, c.metadata, c.created_at
             """;
 
-    private static org.springframework.jdbc.core.RowMapper<ChunkRecordV2> mapper() {
+    private static RowMapper<ChunkRecordV2> mapper() {
         return (rs, n) -> new ChunkRecordV2(
                 UUID.fromString(rs.getString("id")),
                 UUID.fromString(rs.getString("document_id")),
@@ -56,8 +59,8 @@ public class ChunkRepositoryV2 {
         int[] counts = jdbc.batchUpdate(sql, new BatchPreparedStatementSetter() {
             @Override public void setValues(PreparedStatement ps, int i) throws SQLException {
                 var c = chunks.get(i);
-                ps.setObject(1, c.documentId(), java.sql.Types.OTHER);
-                ps.setObject(2, c.kbId(), java.sql.Types.OTHER);
+                ps.setObject(1, c.documentId(), Types.OTHER);
+                ps.setObject(2, c.kbId(), Types.OTHER);
                 ps.setInt(3, c.index());
                 ps.setString(4, c.chunkType());
                 ps.setString(5, c.content());
@@ -152,7 +155,7 @@ public class ChunkRepositoryV2 {
     }
 
     /** 取切片详情（含所属文档名）用于跳转展示 */
-    public java.util.Optional<ChunkRecordV2> findById(UUID id) {
+    public Optional<ChunkRecordV2> findById(UUID id) {
         return jdbc.query(BASE_SELECT + " FROM chunks c WHERE c.id = ?::uuid", mapper(), id)
                 .stream().findFirst();
     }

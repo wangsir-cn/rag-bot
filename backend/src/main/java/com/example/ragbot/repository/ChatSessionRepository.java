@@ -2,11 +2,11 @@ package com.example.ragbot.repository;
 
 import com.example.ragbot.domain.ChatMessage;
 import com.example.ragbot.domain.ChatSession;
-import com.example.ragbot.util.JsonbUtils;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -22,8 +22,8 @@ public class ChatSessionRepository {
             UUID.fromString(rs.getString("user_id")),
             rs.getObject("knowledge_base_id", UUID.class),
             rs.getString("title"),
-            rs.getObject("created_at", java.time.OffsetDateTime.class),
-            rs.getObject("updated_at", java.time.OffsetDateTime.class)
+            rs.getObject("created_at", OffsetDateTime.class),
+            rs.getObject("updated_at", OffsetDateTime.class)
     );
 
     private static final RowMapper<ChatMessage> MSG_MAPPER = (rs, n) -> new ChatMessage(
@@ -32,7 +32,7 @@ public class ChatSessionRepository {
             rs.getString("role"),
             rs.getString("content"),
             rs.getString("citations"),
-            rs.getObject("created_at", java.time.OffsetDateTime.class)
+            rs.getObject("created_at", OffsetDateTime.class)
     );
 
     public List<ChatSession> findByUser(UUID userId) {

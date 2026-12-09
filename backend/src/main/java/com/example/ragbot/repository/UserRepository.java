@@ -1,12 +1,11 @@
 package com.example.ragbot.repository;
 
 import com.example.ragbot.domain.AppUser;
-import com.example.ragbot.domain.DocumentStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
+import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,7 +24,7 @@ public class UserRepository {
             rs.getString("role"),
             rs.getBoolean("must_change_password"),
             rs.getBoolean("enabled"),
-            rs.getObject("created_at", java.time.OffsetDateTime.class)
+            rs.getObject("created_at", OffsetDateTime.class)
     );
 
     public Optional<AppUser> findById(UUID id) {

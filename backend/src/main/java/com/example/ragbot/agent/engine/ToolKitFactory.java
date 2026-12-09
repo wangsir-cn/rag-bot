@@ -1,5 +1,10 @@
 package com.example.ragbot.agent.engine;
 
+import com.example.ragbot.agent.config.AgentProperties;
+import com.example.ragbot.agent.tools.RagQueryTools;
+import com.example.ragbot.repository.DocumentRepositoryV2;
+import com.example.ragbot.service.KnowledgeBaseService;
+import com.example.ragbot.service.RetrievalServiceV2;
 import io.agentscope.core.tool.Toolkit;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.mcp.McpClientWrapper;
@@ -19,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 收集 Spring 容器中所有带 @Tool 的 Bean，合并进 Toolkit
@@ -29,19 +35,19 @@ public class ToolKitFactory implements ApplicationContextAware {
 
     private static final Logger log = LoggerFactory.getLogger(ToolKitFactory.class);
 
-    private final com.example.ragbot.agent.config.AgentProperties properties;
-    private final com.example.ragbot.service.KnowledgeBaseService knowledgeBaseService;
-    private final com.example.ragbot.service.RetrievalServiceV2 retrievalService;
-    private final com.example.ragbot.repository.DocumentRepositoryV2 documentRepository;
+    private final AgentProperties properties;
+    private final KnowledgeBaseService knowledgeBaseService;
+    private final RetrievalServiceV2 retrievalService;
+    private final DocumentRepositoryV2 documentRepository;
     private final List<Object> toolBeans = new ArrayList<>();
     private final List<McpClientWrapper> mcpClients = new ArrayList<>();
     private ApplicationContext applicationContext;
     private boolean initialized = false;
 
-    public ToolKitFactory(com.example.ragbot.agent.config.AgentProperties properties,
-                          com.example.ragbot.service.KnowledgeBaseService knowledgeBaseService,
-                          com.example.ragbot.service.RetrievalServiceV2 retrievalService,
-                          com.example.ragbot.repository.DocumentRepositoryV2 documentRepository) {
+    public ToolKitFactory(AgentProperties properties,
+                          KnowledgeBaseService knowledgeBaseService,
+                          RetrievalServiceV2 retrievalService,
+                          DocumentRepositoryV2 documentRepository) {
         this.properties = properties;
         this.knowledgeBaseService = knowledgeBaseService;
         this.retrievalService = retrievalService;
@@ -105,7 +111,7 @@ public class ToolKitFactory implements ApplicationContextAware {
         // RAG 工具带用户态（只能看/只能检索该用户的知识库），
         // 因此按 agent 实例化，不能注册成 Spring 单例 Bean
         try {
-            toolkit.registerTool(new com.example.ragbot.agent.tools.RagQueryTools(
+            toolkit.registerTool(new RagQueryTools(
                     parseUserId(userId), knowledgeBaseService, retrievalService, documentRepository));
         } catch (Exception e) {
             log.warn("Failed to register RagQueryTools: {}", e.getMessage());
@@ -125,10 +131,10 @@ public class ToolKitFactory implements ApplicationContextAware {
         return toolkit;
     }
 
-    private java.util.UUID parseUserId(String userId) {
+    private UUID parseUserId(String userId) {
         if (userId == null || userId.isBlank() || "anonymous".equals(userId)) return null;
         try {
-            return java.util.UUID.fromString(userId);
+            return UUID.fromString(userId);
         } catch (IllegalArgumentException e) {
             return null;
         }
@@ -156,7 +162,7 @@ public class ToolKitFactory implements ApplicationContextAware {
             appendToolInfo(list, seen, bean.getClass(), bean.getClass().getSimpleName());
         }
         // RAG 工具按用户实例化、不是 Spring Bean，这里单独补上描述
-        appendToolInfo(list, seen, com.example.ragbot.agent.tools.RagQueryTools.class, "RagQueryTools");
+        appendToolInfo(list, seen, RagQueryTools.class, "RagQueryTools");
         return list;
     }
 

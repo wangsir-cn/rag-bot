@@ -1,6 +1,7 @@
 package com.example.ragbot.service;
 
 import com.example.ragbot.config.RagProperties;
+import com.example.ragbot.domain.ChunkRecordV2;
 import com.example.ragbot.domain.RetrievedChunk;
 import com.example.ragbot.domain.ScoredChunk;
 import com.example.ragbot.dto.RetrievalOptions;
@@ -220,8 +221,8 @@ public class RetrievalServiceV2 {
     }
 
     private static class Acc {
-        final com.example.ragbot.domain.ChunkRecordV2 chunk;
+        final ChunkRecordV2 chunk;
         double score; int vRank = -1, bRank = -1;
-        Acc(com.example.ragbot.domain.ChunkRecordV2 c) { this.chunk = c; }
+        Acc(ChunkRecordV2 c) { this.chunk = c; }
     }
 }

@@ -3,6 +3,7 @@ package com.example.ragbot.agent.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.List;
 import java.util.Map;
 
 @Configuration
@@ -47,12 +48,12 @@ public class AgentProperties {
     private Map<String, McpServerConfig> mcpServers = Map.of();
 
     // Skills: list of skill directories
-    private java.util.List<String> skillPaths = java.util.List.of();
+    private List<String> skillPaths = List.of();
 
     public static class McpServerConfig {
         private String transport = "stdio"; // stdio, sse, streamableHttp
         private String command;
-        private java.util.List<String> args = java.util.List.of();
+        private List<String> args = List.of();
         private String url;
         private Map<String, String> headers = Map.of();
 
@@ -61,8 +62,8 @@ public class AgentProperties {
         public void setTransport(String transport) { this.transport = transport; }
         public String getCommand() { return command; }
         public void setCommand(String command) { this.command = command; }
-        public java.util.List<String> getArgs() { return args; }
-        public void setArgs(java.util.List<String> args) { this.args = args; }
+        public List<String> getArgs() { return args; }
+        public void setArgs(List<String> args) { this.args = args; }
         public String getUrl() { return url; }
         public void setUrl(String url) { this.url = url; }
         public Map<String, String> getHeaders() { return headers; }
@@ -100,6 +101,6 @@ public class AgentProperties {
     public void setEnableTaskList(boolean enableTaskList) { this.enableTaskList = enableTaskList; }
     public Map<String, McpServerConfig> getMcpServers() { return mcpServers; }
     public void setMcpServers(Map<String, McpServerConfig> mcpServers) { this.mcpServers = mcpServers; }
-    public java.util.List<String> getSkillPaths() { return skillPaths; }
-    public void setSkillPaths(java.util.List<String> skillPaths) { this.skillPaths = skillPaths; }
+    public List<String> getSkillPaths() { return skillPaths; }
+    public void setSkillPaths(List<String> skillPaths) { this.skillPaths = skillPaths; }
 }

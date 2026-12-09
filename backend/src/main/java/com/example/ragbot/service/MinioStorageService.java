@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.LocalDate;
 
 /**
@@ -81,7 +82,7 @@ public class MinioStorageService implements StorageService {
                     .bucket(config.getBucket())
                     .object(relativePath)
                     .build())) {
-                Files.copy(in, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                Files.copy(in, tmp, StandardCopyOption.REPLACE_EXISTING);
             }
             return tmp;
         } catch (Exception e) {

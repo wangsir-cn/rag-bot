@@ -1,10 +1,8 @@
 package com.example.ragbot.controller;
 
 import com.example.ragbot.domain.AppUser;
-import com.example.ragbot.dto.ErrorResponse;
 import com.example.ragbot.security.CurrentUser;
 import com.example.ragbot.service.AuthService;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;

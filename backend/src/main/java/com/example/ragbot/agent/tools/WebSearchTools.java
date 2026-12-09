@@ -4,18 +4,23 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.agentscope.core.tool.Tool;
 import io.agentscope.core.tool.ToolParam;
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Web 搜索工具
@@ -35,7 +40,7 @@ public class WebSearchTools {
     @Value("${TAVILY_API_KEY:}")
     private String tavilyApiKey;
 
-    @jakarta.annotation.PostConstruct
+    @PostConstruct
     public void init() {
         if (isTavilyConfigured()) {
             // 只打印前缀，避免把完整 key 写进日志
@@ -74,7 +79,7 @@ public class WebSearchTools {
     private String tavilySearch(String query, int max) {
         try {
             String url = "https://api.tavily.com/search";
-            java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+            Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("query", query);
             payload.put("max_results", max);
             payload.put("search_depth", "advanced");
@@ -128,7 +133,7 @@ public class WebSearchTools {
     /** DuckDuckGo HTML（免费兜底） */
     private String duckDuckGoSearch(String query, int max) {
         try {
-            String url = "https://html.duckduckgo.com/html/?q=" + java.net.URLEncoder.encode(query, "UTF-8");
+            String url = "https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, StandardCharsets.UTF_8);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(url))
                     .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AgentBot/1.0")

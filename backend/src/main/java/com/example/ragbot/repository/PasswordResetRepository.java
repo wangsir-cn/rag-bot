@@ -5,7 +5,7 @@ import org.springframework.stereotype.Repository;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.OffsetDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -20,7 +20,7 @@ public class PasswordResetRepository {
                 """, hash(rawToken), userId, ttlMinutes);
     }
 
-    public java.util.Optional<UUID> findValidUser(String rawToken) {
+    public Optional<UUID> findValidUser(String rawToken) {
         return jdbc.query("""
                 SELECT user_id FROM password_reset_tokens
                 WHERE token = ? AND used = FALSE AND expires_at > now()

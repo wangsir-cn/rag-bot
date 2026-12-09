@@ -6,6 +6,8 @@ import com.example.ragbot.repository.AiModelRepository;
 import com.example.ragbot.repository.ChunkRepositoryV2;
 import com.example.ragbot.repository.DocumentRepositoryV2;
 import com.example.ragbot.repository.KnowledgeBaseRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -13,6 +15,8 @@ import java.util.UUID;
 
 @Service
 public class KnowledgeBaseService {
+
+    private static final Logger log = LoggerFactory.getLogger(KnowledgeBaseService.class);
 
     private final KnowledgeBaseRepository kbRepo;
     private final AiModelRepository modelRepo;
@@ -82,8 +86,7 @@ public class KnowledgeBaseService {
                 storageService.delete(doc.filePath());
             } catch (Exception e) {
                 // 单个文件删除失败不阻断整个知识库的删除
-                org.slf4j.LoggerFactory.getLogger(KnowledgeBaseService.class)
-                        .warn("Failed to delete stored file for doc {}: {}", doc.id(), doc.filePath(), e);
+                log.warn("Failed to delete stored file for doc {}: {}", doc.id(), doc.filePath(), e);
             }
         }
         kbRepo.delete(kbId);
