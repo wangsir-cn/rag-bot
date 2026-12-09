@@ -292,7 +292,7 @@ TAVILY_API_KEY=tvly-xxx   # 不配则 web_search 回退 DuckDuckGo
 
 ### 7.7 已知限制 / 待办
 
-- `agent/` 目录是早期独立模块，与 `backend/.../agent` 重复且已过时，建议删除。
+- ~~`agent/` 目录是早期独立模块，与 `backend/.../agent` 重复且已过时，建议删除。~~ 已删除：该模块的代码、`pom.xml` 与 `application.yml` 全部移除，Agent 能力只保留 `backend/.../agent` 一份实现（原独立服务的 `/tools/register`、`/mcp/list` 两个接口前端未使用，未迁回）。
 - MCP Server 目前是运行时状态，重启后需重新添加（持久化可写入 `agent.mcp-servers`）。
 - 会话存文件，暂不支持全文检索与跨设备同步；如要上库，建议只迁 `agent-sessions`（`agent_session` / `agent_message` 两张表），`agent-state` 保留为运行时缓存。
 
