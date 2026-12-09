@@ -193,7 +193,8 @@ public class AgentController {
                 "mcpServers", toolKitFactory.getMcpServerNames(),
                 "webSearch", Map.of(
                         "provider", webSearchTools.currentProvider(),
-                        "tavilyConfigured", webSearchTools.isTavilyConfigured()));
+                        "tavilyConfigured", webSearchTools.isTavilyConfigured(),
+                        "tavilySuspended", webSearchTools.isTavilySuspended()));
     }
 
     @GetMapping("/skills")

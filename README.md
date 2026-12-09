@@ -140,7 +140,7 @@ flowchart TB
 - `spring.mail.*` + `security.reset-password-url`：密码重置邮件
 - `OPENAI_BASE_URL` / `EMBEDDING_DIMENSIONS`：默认模型（admin 初始化入库）
 - `agent.*`：智能体的工作区 / 状态 / 会话目录、迭代上限、压缩阈值（见 7.5）
-- `TAVILY_API_KEY`：Agent 联网搜索密钥，不配自动回退 DuckDuckGo
+- `TAVILY_API_KEY`：Agent 联网搜索密钥；不配回退 DuckDuckGo，配了但连续 3 次不通/额度耗尽也会降级到 DuckDuckGo（`agent.web-search.*` 可调，见 7.4）
 
 启动：
 ```bash
@@ -182,7 +182,7 @@ SSE 事件：`references`（引用卡片）→ `delta`（逐 token）→ `done`�
 5. **Plan Mode / 任务清单 / 元工具**：复杂任务先出计划再执行，可用内置任务清单跟踪进度。
 6. **上下文压缩**：消息数超过阈值自动压缩（保留最近 N 条），避免长会话撑爆上下文。
 7. **MCP 动态接入**：运行时添加 stdio / SSE / streamableHttp 的 MCP Server，工具即时可用（新增/删除会刷新缓存的 Agent 实例）。
-8. **联网搜索**：配了 `TAVILY_API_KEY` 走 Tavily（带 AI 摘要），没配自动回退 DuckDuckGo HTML。
+8. **联网搜索**：配了 `TAVILY_API_KEY` 走 Tavily（带 AI 摘要），没配自动回退 DuckDuckGo HTML；配了但连续 3 次失败（超时、5xx、鉴权失败、额度用尽 429/432）同样降级到 DuckDuckGo，5 分钟后自动探测恢复。
 
 ### 7.2 结构
 
@@ -217,7 +217,7 @@ flowchart LR
 | 工具名 | 作用 |
 |--------|------|
 | `rag_query` / `list_knowledge_bases` | 直接调用 `RetrievalServiceV2` / `KnowledgeBaseService` 检索与列举，**按当前登录用户过滤**（等价于「知识库管理」里能看到的那批） |
-| `web_search` | 联网搜索（Tavily，缺 Key 回退 DuckDuckGo） |
+| `web_search` | 联网搜索（Tavily，缺 Key 或连续 3 次失败后降级 DuckDuckGo） |
 | `web_fetch`（别名 `fetch_webpage`） | 抓取 URL 正文（去标签、限长） |
 | `read_file` / `write_file` / `list_directory` / `search_files` / `delete_file` | 工作区文件读写与检索 |
 | `run_python` / `run_ipython` | 沙箱执行 Python，返回 stdout+stderr |
@@ -272,11 +272,19 @@ agent:
 `.env`：
 
 ```bash
-TAVILY_API_KEY=tvly-xxx   # 不配则 web_search 回退 DuckDuckGo
+TAVILY_API_KEY=tvly-xxx   # 不配则 web_search 回退 DuckDuckGo，配了但连续失败 3 次也会降级
 ```
 
 > [!IMPORTANT] **`.env` 只进 Spring Environment，不进 `System.getenv()`**
 > 项目用 `DotenvEnvironmentPostProcessor` 把 `.env` 解析成 PropertySource，因此 `@Value("${TAVILY_API_KEY:}")` 能读到，但 `System.getenv("TAVILY_API_KEY")` 读不到。Harness 内置的 `web_search` 正是用 `getenv`，会恒定报 `TAVILY_API_KEY is not set`，且会覆盖同名的自研工具。所以 `AgentScopeEngine` 显式调用 `.disableWebTools()`，web 能力统一由 `agent/tools/WebSearchTools`、`WebFetchTools` 提供（它们走 `@Value`）。
+
+> [!NOTE] **Tavily 通道的降级规则**（`WebSearchTools`）
+> - 计入失败的：连接/读取超时、DNS 或连接异常、HTTP 5xx、401/403（Key 失效）、429/432（限流或额度用尽）。
+> - 不计入的：其他 4xx（属于请求参数问题，通道本身是通的）。
+> - 连续失败达到 `agent.web-search.fail-threshold`（默认 3）后进入降级窗口，窗口内直接走 DuckDuckGo，不再白等 Tavily 的超时；触发降级的那一次请求会当场补一次 DuckDuckGo，避免这一轮没有结果。
+> - 窗口时长 `agent.web-search.probe-interval-seconds`（默认 300 秒），到期后放一次请求探测；成功即恢复 Tavily 并清零计数，失败则重开窗口。
+> - 任何一次成功都会清零「连续失败」计数，所以偶发抖动不会误降级。当前状态可从 `GET /api/agent/tools` 的 `webSearch.tavilySuspended` 看到。
+> - `agent.web-search.tavily-url` / `duckduckgo-url` 可覆盖，便于指向自建代理或在测试里用本地桩。
 
 ### 7.6 会话与记忆存储
 
